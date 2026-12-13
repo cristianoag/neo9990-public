@@ -12,14 +12,13 @@ Raster timing and screen geometry, found with Pinball Dreams (B2, 8bpp, table sc
 - The line interrupt delay (R#12) was counted in lines of 1368 clock ticks, a line has 2736.
 - LMMV and LMMM keep CE up for the time the real chip needs (`core/v9990_cmd.c`) and the command end interrupt comes then. Before, they finished instantly, which changed how the game's code lined up with the video from frame to frame.
 - The fast blitter looks for bus events after every dot (it waited for 32 dots, up to 124us).
-- 16bpp (BD16) rendering was too slow for 1x pictures: MSX in a Row (B3, 16bpp, interlaced, 424 lines) needed 45us per line (max 60us) against a budget of 31us, so about 99% of the lines were scanned out before they were finished, and random line segments changed from frame to frame. The BD16 decoder now converts two dots per 32-bit operation, four dots per pass (`decode_bd16` in `core/v9990_render.c`). Now 25us average, 41us max, and 115 late lines out of 127624. The picture is stable. Mad Mix 2 had the same flicker and is also stable now.
+- 16bpp (BD16) rendering was too slow for 1x pictures: MSX in a Row (B3, 16bpp, interlaced, 424 lines) needed 45us per line (max 60us) against a budget of 31us, so about 99% of the lines were scanned out before they were finished, and random line segments changed from frame to frame. The BD16 decoder now converts two dots per 32-bit operation, four dots per pass (`decode_bd16` in `core/v9990_render.c`). Now 25us average, 41us max, and 115 late lines out of 127624. The picture is stable. Mad Mix 2 and Dreams Puzzle had the same flicker and are also stable now.
 
 ### Added
 - `stat` shows the longest command slice and bus event, and the display lines on which R#17 was written.
 
 ### Open
 - The table in Pinball Dreams still jumps a line in about 1.5-2.5% of the frames.
-- Flicker in Dreams Puzzle has not been rechecked with this build.
 
 ## 1.01 - 2026-12-10
 

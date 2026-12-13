@@ -33,7 +33,7 @@ Record the setup once here, and note any row that differs from it.
 | Chibi Akumas - Episode 1: Invasion | Game | Tested | v1.01 | 2026-12-10 | Works fine. |
 | Codename INTRUDER - Bitvision (2018) [Requires V9990] [original] [4196] | Game | Tested | v1.01 | 2026-12-10 | Working OK. |
 | Combat School v1.0 - Konami (1987)[MSX Port by DiHalt Studio][V9990] | Game | Tested | v1.01 | 2026-12-10 | Working OK. |
-| Dreams Puzzle | Game | Partial | v1.01 | 2026-12-10 | Works, with some flickering. Audio is MSX-MUSIC/FMPAC. Also works fine when emulated by the PicoVerse. |
+| Dreams Puzzle | Game | Tested | v1.02 | 2026-12-13 | Works, no flicker. Audio is MSX-MUSIC/FMPAC. Also works fine when emulated by the PicoVerse. The flicker in v1.01 was fixed in v1.02. |
 | Eggbert | Game | Tested | v1.01 | 2026-12-10 | Works fine. Tested with MSX-MUSIC/FMPAC emulated by the PicoVerse 2350. The MSX-AUDIO audio profile is not detected by the game. |
 | Freddy Hardest v1.0 - Dinamic Softwate (1987)[MSX Port by DiHalt Studio][V9990 & OPL4] | Game | Tested | v1.01 | 2026-12-10 | Working OK. The OPL4 audio, emulated with the OPL4 audio profile on the PicoVerse 2350, also works OK. |
 | Galaga (Namco, 1981) [V9990 by Ricbit] | Game | Tested | v1.01 | 2026-12-10 | Working OK.|
