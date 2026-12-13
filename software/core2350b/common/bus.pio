@@ -11,8 +11,10 @@
 ;   jmp_pin  = GP26 : /RD
 ;
 ; neo_bus_monitor looks at every I/O cycle. Cycles aimed at the emulated port
-; block are reported to core1 through a DMA ring; for a read cycle it also pulls
-; /WAIT and /BUSDIR low immediately and wakes neo_bus_read.
+; block are reported to core1 through a DMA ring. The monitor then waits until
+; /RD or /WR is really low before it classifies the cycle: on a real MSX they
+; fall noticeably later than /IORQ. For a read cycle it also pulls /WAIT and
+; /BUSDIR low immediately and wakes neo_bus_read.
 ;
 ;   IRQ 6, monitor -> read machine : a decoded read cycle is under way
 ;   IRQ 4, core1   -> read machine : all earlier accesses have been applied
@@ -22,14 +24,16 @@
 ; A0-A3 in bits 0-3, D0-D7 in bits 4-11, /RD in bit 26.
 ;
 ; Timing at clk_sys = 384MHz (2.6ns per instruction): /IORQ falls, then
-; DECODE_SETTLE cycles let /RD and the address settle, five cycles decode, and
-; /WAIT and /BUSDIR drop right after /RD has been sampled.
+; DECODE_SETTLE cycles let the address settle and five cycles decode it. The
+; /RD, /WR poll takes nine cycles a lap.
 ;
+
+.pio_version 1
 
 .program neo_bus_monitor
 .define PUBLIC PIN_IORQ 25
 .define PUBLIC DECODE_SETTLE 5
-.define PUBLIC WRITE_SETTLE 14
+.define PUBLIC WRITE_SETTLE 8
 ; y = expected decode field (A4 A5 A6 A7 /M1 /IORQ), loaded at init.
 ; OSR shifts right, ISR shifts left, no autopush.
 start:
@@ -40,12 +44,17 @@ start:
     out null, 20                            ; skip GP0-GP19
     out x, 6                                ; x = A4 A5 A6 A7 /M1 /IORQ
     jmp x != y start                        ; another port, or an interrupt acknowledge
-    jmp pin is_write                        ; /RD high: write cycle
+poll:
+    jmp pin not_read                        ; /RD still high
     set pindirs, 3                          ; read: /WAIT and /BUSDIR low
     irq set 6                               ; wake the read state machine
     jmp record
-is_write:
-    nop [WRITE_SETTLE]                      ; data bus settles
+not_read:
+    mov osr, pins
+    out null, 27                            ; skip GP0-GP26
+    out x, 1                                ; x = /WR
+    jmp x-- poll                            ; /WR high as well: neither strobe yet
+    nop [WRITE_SETTLE]                      ; write: data bus settles
 record:
     mov isr, pins                           ; the snapshot core1 decodes
     push noblock
@@ -69,11 +78,9 @@ idle:
     pull block                              ; response byte from the table
     irq set 5                               ; value taken
     out pins, 8
-    mov osr, ~null
-    out pindirs, 8                          ; drive D0-D7
+    mov pindirs, ~null                      ; drive D0-D7
     set pindirs, 2                          ; release /WAIT, keep /BUSDIR
     wait 1 gpio PIN_IORQ                    ; end of the cycle
-    mov osr, null
-    out pindirs, 8                          ; release the data bus
+    mov pindirs, null                       ; release the data bus
     set pindirs, 0                          ; release /BUSDIR
 .wrap

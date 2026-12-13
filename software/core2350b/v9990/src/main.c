@@ -43,8 +43,20 @@ static void __not_in_flash_func(v9990_line)(void *v, unsigned n) { v9990_video_l
  * loop pass. */
 static void __not_in_flash_func(v9990_hblank)(void *v, bool on) {
     v9990_t *p = v;
-    if (on) V9990_SET_BITS(p->status, V9990_ST_HR);
-    else    V9990_CLR_BITS(p->status, V9990_ST_HR);
+    if (on) {
+        /* The real chip: 372 of the 2736 clock ticks of a line are border in
+         * B0/B2/B4, 512 in the others (openMSX), plus the end of the line:
+         * 10us and 16us. The game polls P#5 every 9us (IN, AND, JP at 3.58MHz
+         * plus the bus wait), so a pulse that short is sometimes missed once
+         * the read takes a little longer than on a real MSX: two extra us. */
+        v9990_display_mode_t m = v9990_display_mode(p);
+        bool overscan = m == V9990_MODE_B2 || m == V9990_MODE_B4;
+        p->hr_width_us = overscan ? 12u : 18u;
+        p->hr_start_us = timer_hw->timerawl;
+        V9990_SET_BITS(p->status, V9990_ST_HR);
+    } else {
+        V9990_CLR_BITS(p->status, V9990_ST_HR);
+    }
     bus_refresh_status();
 }
 
@@ -78,11 +90,21 @@ static void __not_in_flash_func(v9990_fetch)(const v9990_t *v, uint32_t phys,
     }
 }
 
+static uint32_t __not_in_flash_func(clock_us)(void) { return timer_hw->timerawl; }
+
 static void __not_in_flash_func(set_border)(uint16_t bd) {
     for (uint i = 0; i < DVI_WIDTH; i++) dvi_lines.border.px[i] = bd;
 }
 
-/* Keep the renderer a few lines ahead of the DVI scan-out. */
+/* Line n is rendered once line n - V9990_LINES_AHEAD is on screen. A register
+ * or palette write made by a line interrupt handler shows that many lines
+ * later than on the real chip, so the head start is kept short (Pinball
+ * Dreams splits the scroll with a line interrupt: three lines ahead left a
+ * black gap above the table). A line then gets about 63us on a 2x picture,
+ * and about 11us is needed on average. */
+#define V9990_LINES_AHEAD 1             /* at most DVI_LINE_BUFFERS - 1 */
+
+/* Keep the renderer just ahead of the DVI scan-out. */
 static void __not_in_flash_func(render_loop)(void) {
     uint32_t frame = dvi_lines.frame;
     uint32_t next = 0;
@@ -102,7 +124,7 @@ static void __not_in_flash_func(render_loop)(void) {
         int32_t cur = pos >= height * scale ? -DVI_LINE_BUFFERS - 1
                     : pos >= 0 ? pos / scale : -((-pos + scale - 1) / scale);
         if (next < dvi_lines.src_height &&
-            (int32_t)next <= cur + (DVI_LINE_BUFFERS - 1)) {
+            (int32_t)next <= cur + V9990_LINES_AHEAD) {
             if ((int32_t)next <= cur) dvi_lines.render_late++;
             uint32_t t0 = timer_hw->timerawl;
             v9990_render_line(&v9990, next,
@@ -113,6 +135,17 @@ static void __not_in_flash_func(render_loop)(void) {
             dvi_lines.render_us += dt;
             if (dt > dvi_lines.render_max_us) dvi_lines.render_max_us = dt;
             next++;
+        } else if (v9990.redo_line) {
+            /* a scroll restart at this line: the line after it was drawn
+             * before the new scroll value, so draw it again unless it is
+             * already on screen */
+            uint32_t r = __atomic_exchange_n(&v9990.redo_line, 0, __ATOMIC_RELAXED) - 1u;
+            if (r < next && (int32_t)r > cur && r < dvi_lines.src_height) {
+                v9990_render_line(&v9990, r,
+                                  dvi_lines.line[r & (DVI_LINE_BUFFERS - 1)].px,
+                                  DVI_WIDTH);
+                dvi_lines.render_lines++;
+            }
         }
     }
 }
@@ -142,6 +175,7 @@ int main(void) {
     }
 
     v9990_init_banks(&v9990, vram0, PSRAM_BASE);
+    v9990.now_us = clock_us;
     psram_stream_init();
     v9990.vram_fetch = v9990_fetch;
     v9990.vram_prefetch = v9990_prefetch;

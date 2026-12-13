@@ -31,7 +31,9 @@ void v9990_reset(v9990_t *v) {
     void (*fetch)(const struct v9990 *, uint32_t, uint8_t *, uint32_t) = v->vram_fetch;
     bool (*prefetch)(const struct v9990 *, uint32_t, uint8_t *, uint32_t) = v->vram_prefetch;
     void (*prefetch_wait)(const struct v9990 *) = v->vram_prefetch_wait;
+    uint32_t (*now_us)(void) = v->now_us;
     memset(v, 0, sizeof(*v));
+    v->now_us = now_us;
     v->vram_prefetch = prefetch;
     v->vram_prefetch_wait = prefetch_wait;
     v->vram = vram;
@@ -117,9 +119,12 @@ static void write_reg(v9990_t *v, uint8_t reg, uint8_t data) {
         break;
     case V9990_R_SCROLL_AY_LO:              /* restart layer A at this line */
         v->line_offset_a = v->cur_line;
+        v->redo_line = (uint16_t)(v->cur_line + 2u);
+        v->restart_hist[v->cur_line & 255u]++;
         break;
     case V9990_R_SCROLL_BY_LO:              /* restart layer B at this line */
         v->line_offset_b = v->cur_line;
+        v->redo_line = (uint16_t)(v->cur_line + 2u);
         break;
     case V9990_R_CMD_OP:
         v9990_cmd_start(v);
@@ -312,20 +317,22 @@ V9990_HOT void v9990_video_vblank_start(v9990_t *v) {
 }
 
 V9990_HOT void v9990_video_vblank_end(v9990_t *v) {
-    /* new frame: line counters restart, high scroll bytes are latched */
+    /* new frame: line counters restart, high scroll bytes are latched. The
+     * retrace flag stays up until the first picture line (VR is "the beam is
+     * above or below the picture"). */
     v->frame++;
     v->cur_line = 0;
     v->line_offset_a = 0;
     v->line_offset_b = 0;
     v->scroll_ay_high = v->regs[V9990_R_SCROLL_AY_HI];
     v->scroll_by_high = v->regs[V9990_R_SCROLL_BY_HI];
-    V9990_CLR_BITS(v->status, V9990_ST_VR);
     if (v->regs[V9990_R_SCREEN_MODE1] & V9990_R7_EO)
         V9990_XOR_BITS(v->status, V9990_ST_EO);
 }
 
 V9990_HOT void v9990_video_line_start(v9990_t *v, unsigned line) {
     v->cur_line = (uint16_t)line;
+    if (line == 0) V9990_CLR_BITS(v->status, V9990_ST_VR);
     /* Line interrupt: at line R#10-R#11 (bits 9-0), or every line with
      * R#11 bit 7; R#12 bits 3-0 delay it 64 * 2 (MCS: 3) clocks a step
      * into the line (openMSX). Lines are the only time unit here: the

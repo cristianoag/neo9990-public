@@ -147,8 +147,74 @@ V9990_HOT static void finish(v9990_t *v) {
     v->cmd.op = 0;
     v->cmd.end_after_read = false;
     v->cmd_read_latch = 0xFF;
-    V9990_CLR_BITS(v->status, V9990_ST_CE | V9990_ST_TR);
+    V9990_CLR_BITS(v->status, V9990_ST_TR);
+    if (v->ce_until_us && v->now_us && (int32_t)(v->ce_until_us - v->now_us()) > 0) {
+        /* the dots are drawn, but the chip would still be busy: CE and the
+         * command end interrupt wait for v9990_ce_tick() */
+        v->ce_pending = true;
+        return;
+    }
+    V9990_CLR_BITS(v->status, V9990_ST_CE);
     V9990_SET_BITS(v->int_flags, V9990_INT_CE);
+}
+
+/* Time a rectangle command keeps CE up on the real chip, per dot in ticks of
+ * the 42.95MHz unified clock (openMSX, measured on a real V9990): index
+ * [B0/2/4, B1/3/7, P1, P2][sprites on, sprites off, display off][2/4/8/16 bpp]. */
+static const uint8_t lmmv_ticks[4][3][4] = {
+    {{ 8, 11, 15, 30}, { 7, 10, 13, 26}, { 7, 10, 13, 25}},
+    {{ 5,  7,  9, 18}, { 5,  6,  8, 17}, { 5,  6,  8, 17}},
+    {{56, 56, 56, 56}, {25, 25, 25, 25}, { 9,  9,  9,  9}},
+    {{28, 28, 28, 28}, {15, 15, 15, 15}, { 6,  6,  6,  6}},
+};
+static const uint8_t lmmm_ticks[4][3][4] = {
+    {{10, 16, 32, 66}, { 8, 14, 28, 57}, { 8, 13, 27, 54}},
+    {{ 6, 10, 20, 39}, { 5,  9, 18, 35}, { 5,  9, 17, 35}},
+    {{115, 115, 115, 115}, {52, 52, 52, 52}, {18, 18, 18, 18}},
+    {{57, 57, 57, 57}, {25, 25, 25, 25}, { 9,  9,  9,  9}},
+};
+
+/* Arm the busy time of the command just started. Programs poll CE and sync
+ * their next steps to it, so it has to end at the same time every frame, not
+ * whenever the blitter thread gets round to it. */
+static void arm_busy_time(v9990_t *v) {
+    const v9990_cmd_state_t *c = &v->cmd;
+    v->ce_until_us = 0;
+    v->ce_pending = false;
+    if (!v->now_us) return;
+    unsigned ticks;
+    const unsigned mode = cmd_mode(v);
+    unsigned row;
+    if (mode == 0) {
+        row = 2;
+    } else if (mode == 1) {
+        row = 3;
+    } else {
+        const v9990_display_mode_t m = v9990_display_mode(v);
+        row = (m == V9990_MODE_B2 || m == V9990_MODE_B4) ? 0u : 1u;
+    }
+    const unsigned display = (v->regs[V9990_R_CONTROL] & V9990_R8_DISP)
+                           ? ((v->regs[V9990_R_CONTROL] & V9990_R8_SPD) ? 1u : 0u) : 2u;
+    const unsigned depth = V9990_CLRM(v->regs[V9990_R_SCREEN_MODE0]);
+    switch (c->op) {
+    case V9990_CMD_LMMV: ticks = lmmv_ticks[row][display][depth]; break;
+    case V9990_CMD_LMMM: ticks = lmmm_ticks[row][display][depth]; break;
+    default: return;
+    }
+    uint32_t dots = (uint32_t)c->nx * c->ny;
+    uint32_t us = (uint32_t)(((uint64_t)dots * ticks * 1000u) / 42954u) + 1u;
+    v->ce_until_us = v->now_us() + us;
+    if (!v->ce_until_us) v->ce_until_us = 1;
+}
+
+/* Called from the bus loop: ends the busy time. */
+V9990_HOT void v9990_ce_tick(v9990_t *v, uint32_t now_us) {
+    if (v->ce_pending && (int32_t)(now_us - v->ce_until_us) >= 0) {
+        v->ce_pending = false;
+        v->ce_until_us = 0;
+        V9990_CLR_BITS(v->status, V9990_ST_CE);
+        V9990_SET_BITS(v->int_flags, V9990_INT_CE);
+    }
 }
 
 V9990_HOT static bool advance_rect(v9990_t *v);
@@ -267,6 +333,7 @@ V9990_HOT void v9990_cmd_start(v9990_t *v) {
     c->data_word = 0;
     c->end_after_read = false;
     v->cmd_read_latch = 0xFF;
+    arm_busy_time(v);
 
     V9990_SET_BITS(v->status, V9990_ST_CE);
     V9990_CLR_BITS(v->status, V9990_ST_TR);
@@ -355,7 +422,7 @@ bool v9990_cmd_reference;
  * bytes in VRAM0, odd in VRAM1), its bits, FC and WM by bank, the logical
  * operation as masks. Returns the dots done, or less with the command
  * finished. */
-#define FAST_YIELD_MIN 32u
+#define FAST_YIELD_MIN 2u
 V9990_HOT static unsigned rect_fast(v9990_t *v, unsigned budget) {
     v9990_cmd_state_t *c = &v->cmd;
     const bool copy = c->op == V9990_CMD_LMMM;
@@ -405,7 +472,7 @@ V9990_HOT static unsigned rect_fast(v9990_t *v, unsigned budget) {
                 c->y = (uint16_t)(c->y + sdy);
                 c->src_y = (uint16_t)(c->src_y + sdy);
             }
-            if (watch && done >= FAST_YIELD_MIN && (done & 15u) == 0 && *watch != watch_val) break;
+            if (watch && done >= FAST_YIELD_MIN && *watch != watch_val) break;
         }
         return done;
     }
@@ -441,7 +508,7 @@ V9990_HOT static unsigned rect_fast(v9990_t *v, unsigned budget) {
             c->y = (uint16_t)(c->y + sdy);
             c->src_y = (uint16_t)(c->src_y + sdy);
         }
-        if (watch && done >= FAST_YIELD_MIN && (done & 15u) == 0 && *watch != watch_val) break;
+        if (watch && done >= FAST_YIELD_MIN && *watch != watch_val) break;
     }
 #undef LOGOP
     return done;

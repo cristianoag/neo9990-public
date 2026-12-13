@@ -52,10 +52,14 @@ V9990_HOT static void fill(uint16_t *out, unsigned n, uint16_t c) {
     while (n--) *out++ = c;
 }
 
-/* Pick an integer upscale if possible, otherwise squeeze to fit. */
-V9990_HOT static unsigned scaled_width(unsigned src_w, unsigned out_w) {
-    if (src_w > out_w) return out_w;
-    return src_w * (out_w / src_w);
+/* Output width of a picture, from the line geometry (openMSX): the line is
+ * 2560 clock ticks wide on a 640 dot output. XTAL and pattern modes show
+ * 2048 of them (512 dots) inside a border, the MCKIN overscan modes 2304
+ * (576 dots) and the 31kHz modes all of the line. The picture is scaled to
+ * that, not to an integer multiple of its own width. */
+V9990_HOT static unsigned scaled_width(v9990_display_mode_t mode, bool overscan, unsigned out_w) {
+    if (mode == V9990_MODE_B5 || mode == V9990_MODE_B6) return out_w;
+    return overscan ? out_w / 10u * 9u : out_w / 5u * 4u;
 }
 
 V9990_HOT static void scale_copy(const uint16_t *src, unsigned src_w, uint16_t *dst, unsigned dst_w) {
@@ -406,6 +410,44 @@ V9990_HOT static uint16_t *decode_bytes(uint16_t *dst, const uint16_t *lut, uint
     return dst;
 }
 
+/* BD16: dot x is row_even[x] (low byte) and row_odd[x] (high byte), GRB 5-5-5
+ * with the YS bit on top. Four dots per pass while the row does not wrap, two
+ * dots per 32-bit operation: R 9-5 -> 15-11, G 14-10 -> 10-6 plus its top bit
+ * into bit 5, B stays. */
+#define BD16_TO_565_PAIR(w) \
+    ((((w) & 0x03E003E0u) << 6) | (((w) & 0x7C007C00u) >> 4) | \
+     (((w) >> 9) & 0x00200020u) | ((w) & 0x001F001Fu))
+
+V9990_HOT static uint16_t *decode_bd16(uint16_t *dst, unsigned scx, unsigned iw, unsigned src_w) {
+    const unsigned xmask = iw - 1u;
+    unsigned x = scx & xmask, i = 0;
+    while (i < src_w) {
+        if ((x & 3u) == 0 && x + 4u <= iw && i + 4u <= src_w) {
+            uint32_t e = *(const uint32_t *)&row_even[x];
+            uint32_t o = *(const uint32_t *)&row_odd[x];
+            uint32_t w0 = (e & 0xFFu) | (((e >> 8) & 0xFFu) << 16) |
+                          ((o & 0xFFu) << 8) | (((o >> 8) & 0xFFu) << 24);
+            uint32_t w1 = ((e >> 16) & 0xFFu) | ((e >> 24) << 16) |
+                          (((o >> 16) & 0xFFu) << 8) | ((o >> 24) << 24);
+            uint32_t c0 = BD16_TO_565_PAIR(w0), c1 = BD16_TO_565_PAIR(w1);
+            if (!((uintptr_t)(dst + i) & 3u)) {
+                uint32_t *d = (uint32_t *)(dst + i);
+                d[0] = c0;
+                d[1] = c1;
+            } else {
+                dst[i] = (uint16_t)c0;      dst[i + 1u] = (uint16_t)(c0 >> 16);
+                dst[i + 2u] = (uint16_t)c1; dst[i + 3u] = (uint16_t)(c1 >> 16);
+            }
+            i += 4u;
+            x = (x + 4u) & xmask;
+        } else {
+            dst[i++] = bd16_to_rgb565((uint16_t)(row_even[x] | (row_odd[x] << 8)));
+            x = (x + 1u) & xmask;
+        }
+    }
+    return dst;
+}
+
 /* BP4: a byte holds two dots, the high nibble on the left. Byte 2k of the
  * row is row_even[k] and byte 2k + 1 is row_odd[k], so dots 4h..4h+3 come
  * from row_even[h] (4h, 4h+1) and row_odd[h] (4h+2, 4h+3). `pe` gives the
@@ -552,8 +594,7 @@ V9990_HOT static void render_bitmap(const v9990_t *v, unsigned line,
         break;
     case V9990_COLOR_BD16:
         /* 16bpp: low byte even (bank 0), high byte odd (bank 1) */
-        for (unsigned i = 0, x = scx & xmask; i < src_w; i++, x = (x + 1u) & xmask)
-            src_px[i] = bd16_to_rgb565((uint16_t)(row_even[x] | (row_odd[x] << 8)));
+        px = decode_bd16(direct ? out : src_px, scx, iw, src_w);
         break;
     case V9990_COLOR_BYJK:
     case V9990_COLOR_BYJKP:
@@ -631,13 +672,16 @@ V9990_HOT void v9990_render_line(const v9990_t *v, unsigned line,
     line = (unsigned)src_line;
 
     unsigned src_w = v9990_display_width(v);
-    unsigned dst_w = scaled_width(src_w, out_width);
+    const bool overscan = mode == V9990_MODE_B2 || mode == V9990_MODE_B4;
+    unsigned dst_w = scaled_width(mode, overscan, out_width);
     int lft = (int)(out_width - dst_w) / 2 + hshift * (int)dst_w / 1024;
     if (lft < 0) lft = 0;
     if (lft > (int)(out_width - dst_w)) lft = (int)(out_width - dst_w);
     unsigned left = (unsigned)lft;
 
-    fill(out, left, backdrop);
+    /* the overscan modes have a black border, the others the backdrop */
+    const uint16_t edge = overscan ? 0u : backdrop;
+    fill(out, left, edge);
     if (mode == V9990_MODE_P1 || mode == V9990_MODE_P2) {
         render_pattern_mode(v, mode == V9990_MODE_P2, line, line_rgb, src_w);
         if (dst_w == 2u * src_w && !(((uintptr_t)(out + left)) & 3u)) {
@@ -649,5 +693,5 @@ V9990_HOT void v9990_render_line(const v9990_t *v, unsigned line,
     } else {
         render_bitmap(v, line, out + left, dst_w, src_w);
     }
-    fill(out + left + dst_w, out_width - left - dst_w, backdrop);
+    fill(out + left + dst_w, out_width - left - dst_w, edge);
 }

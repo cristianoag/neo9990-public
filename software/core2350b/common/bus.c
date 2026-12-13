@@ -24,6 +24,7 @@
  */
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 #include "pico/stdlib.h"
 #include "hardware/dma.h"
 #include "hardware/pio.h"
@@ -81,6 +82,7 @@ static volatile struct {
     uint32_t resets;
     uint32_t fault_pc, fault_lr, fault_core;
     uint32_t cmd_us, cmd_slices;   /* time in the command engine while busy */
+    uint32_t max_cmd_us, max_event_us;   /* longest command slice / bus event handling */
     uint32_t read_timeouts;    /* ordered reads the read SM did not take */
 } stats;
 
@@ -306,6 +308,7 @@ static void __not_in_flash_func(loop_vdp)(void) {
             stat_event(ev);
             uint8_t port = (uint8_t)EV_PORT(ev);
             bool is_read = EV_IS_READ(ev);
+            uint32_t e0 = timer_hw->timerawl;
             if (is_read) ordered_read();
             if (port < 8) {
                 if (is_read)
@@ -318,6 +321,8 @@ static void __not_in_flash_func(loop_vdp)(void) {
                  * be interrupted a second time. */
                 int_assert(v9990_irq_pending(v9990));
             }
+            uint32_t edt = timer_hw->timerawl - e0;
+            if (edt > stats.max_event_us) stats.max_event_us = edt;
         }
 
         /* short slices keep bus events from waiting long */
@@ -325,13 +330,18 @@ static void __not_in_flash_func(loop_vdp)(void) {
             uint32_t c0 = timer_hw->timerawl;
             if (v9990_cmd_step(v9990, v9990_cmd_fast(v9990) ? V9990_CMD_FAST_SLICE : V9990_CMD_SLICE))
                 refresh_vdp();
-            stats.cmd_us += timer_hw->timerawl - c0;
+            uint32_t cdt = timer_hw->timerawl - c0;
+            stats.cmd_us += cdt;
+            if (cdt > stats.max_cmd_us) stats.max_cmd_us = cdt;
             stats.cmd_slices++;
         }
+        v9990_hr_tick(v9990, timer_hw->timerawl);
+        v9990_ce_tick(v9990, timer_hw->timerawl);
         read_table[V9990_PORT_STATUS] = v9990_peek_port(v9990, V9990_PORT_STATUS);
         read_table[V9990_PORT_INT_FLAG] = v9990_peek_port(v9990, V9990_PORT_INT_FLAG);
 
         int_assert(v9990_irq_pending(v9990));
+
 
         bool reset = !gpio_get(PIN_RESET);
         if (reset && !in_reset) {
@@ -493,14 +503,20 @@ void bus_print_stats(bool reset) {
         for (uint r = 0; r < 64; r++) printf("%s%02X", (r & 15) ? " " : "\n ", v->regs[r]);
         printf("\nread_table:");
         for (uint p = 0; p < 8; p++) printf(" %02lX", (unsigned long)read_table[p] & 0xFF);
+        printf("\nR#17 writes by display line:");
+        for (uint l = 0; l < 256; l++)
+            if (v->restart_hist[l]) printf(" %u:%lu", l, (unsigned long)v->restart_hist[l]);
+        if (reset) memset((void *)v->restart_hist, 0, sizeof v->restart_hist);
         printf("\n");
     }
 #endif
     static uint32_t prev_frame, prev_frame_us;
     uint32_t fr = dvi_lines.frame;
-    printf("frames %lu in %lu ms; command engine busy %lu us (%lu slices)\n",
+    printf("frames %lu in %lu ms; command engine busy %lu us (%lu slices), longest slice %lu us, "
+           "longest bus event %lu us\n",
            (unsigned long)(fr - prev_frame), (unsigned long)((now - prev_frame_us) / 1000u),
-           (unsigned long)stats.cmd_us, (unsigned long)stats.cmd_slices);
+           (unsigned long)stats.cmd_us, (unsigned long)stats.cmd_slices,
+           (unsigned long)stats.max_cmd_us, (unsigned long)stats.max_event_us);
     printf("dvi: late IRQs %lu, output restarts %lu\n",
            (unsigned long)dvi_lines.dma_late, (unsigned long)dvi_lines.dma_restarts);
     dvi_print_debug();
@@ -524,6 +540,8 @@ void bus_print_stats(bool reset) {
     if (reset) {
         stats.cmd_us = 0;
         stats.cmd_slices = 0;
+        stats.max_cmd_us = 0;
+        stats.max_event_us = 0;
         stats.read_timeouts = 0;
         dvi_lines.render_lines = 0;
         dvi_lines.render_us = 0;

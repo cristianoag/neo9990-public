@@ -204,11 +204,16 @@ static void __not_in_flash_func(scan_events)(uint scan) {
             dvi_lines.src_line = (int32_t)src;
         }
     }
-    /* Render-ahead VDPs: horizontal retrace on every other output line
-     * (one VDP line = two 31kHz lines), in the vertical blank too.
-     * Just-in-time VDPs get it from jit_events(). */
-    if (!vdp->just_in_time && vdp->hblank)
-        vdp->hblank(vdp->vdp, (scan & 1u) == 0);
+    /* Render-ahead VDPs: horizontal retrace in the first output line of each
+     * VDP line (one VDP line = two 31kHz lines), in the vertical blank too, so
+     * that it rises together with the line's start event. Programs sync their
+     * register writes to it, and the line they land on must not depend on a
+     * half line phase error. Just-in-time VDPs get it from jit_events(). */
+    if (!vdp->just_in_time && vdp->hblank) {
+        int32_t k = (int32_t)scan - (int32_t)MODE_V_BLANK_LINES -
+                    (int32_t)(scan >= MODE_V_BLANK_LINES ? pic_top : fill_top);
+        vdp->hblank(vdp->vdp, (k & 1) == 0);
+    }
 }
 
 static void dvi_restart(void);

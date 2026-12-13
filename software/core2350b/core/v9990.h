@@ -94,6 +94,16 @@ typedef struct v9990 {
 
     /* Video timing state (written by core0's video driver) */
     volatile uint16_t cur_line;       /* display line being started */
+    /* Set to line + 1 (0 = none) by a vertical scroll restart for the line
+     * after cur_line, which the renderer may have drawn already: the video
+     * driver draws it again if it is not on screen yet. */
+    volatile uint16_t redo_line;
+    uint32_t hr_start_us;             /* clock when HR last rose (see v9990_hr_tick) */
+    uint32_t hr_width_us;             /* how long HR stays high */
+    uint32_t (*now_us)(void);         /* optional microsecond clock */
+    uint32_t ce_until_us;             /* a timed command keeps CE up until then (see v9990_cmd.c) */
+    bool ce_pending;                  /* the dots are drawn, CE and its interrupt are due */
+    uint32_t restart_hist[256];       /* writes of R#17 by cur_line (diagnostics, console "stat") */
     /* Writing the low byte of a vertical scroll register restarts that
      * layer's line counter at the current line (verified on hardware
      * according to openMSX); the high bytes are latched per frame. */
@@ -130,6 +140,15 @@ static inline bool v9990_irq_pending(const v9990_t *v) {
     return (v->int_flags & v->regs[V9990_R_INT_ENABLE] & 0x07) != 0;
 }
 
+/* Horizontal retrace (P#5 bit 5): the chip raises it for the border at the
+ * start of each line (about 10us of the 63.7us line), not for half of it.
+ * The video driver sets the bit and the start time; the bus loop calls this
+ * to drop it again. */
+static inline void v9990_hr_tick(v9990_t *v, uint32_t now_us) {
+    if ((v->status & V9990_ST_HR) && now_us - v->hr_start_us >= v->hr_width_us)
+        V9990_CLR_BITS(v->status, V9990_ST_HR);
+}
+
 /* ---- display mode helpers ---- */
 v9990_display_mode_t v9990_display_mode(const v9990_t *v);
 v9990_color_mode_t   v9990_color_mode(const v9990_t *v);
@@ -152,6 +171,8 @@ uint16_t v9990_backdrop_rgb565(const v9990_t *v);
 
 /* ---- command engine (v9990_cmd.c) ---- */
 void v9990_cmd_start(v9990_t *v);
+/* Ends the busy time of a timed command (call from the bus loop). */
+V9990_HOT void v9990_ce_tick(v9990_t *v, uint32_t now_us);
 /* Advance the running command by up to `budget` pixel operations.
  * Returns true while the command is still executing. */
 V9990_HOT bool v9990_cmd_step(v9990_t *v, unsigned budget);

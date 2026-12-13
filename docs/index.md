@@ -6,5 +6,6 @@
 | [Orange Pi NEO9990](orangepi.md) | Orange Pi Zero 2W / CPLD prototype: hardware, CPLD, host protocol, bare-metal firmware |
 | [Core2350B NEO9990: hardware](core2350b-hardware.md) | Waveshare Core2350B board: design, GPIO map, routing notes, regenerating the CAD files |
 | [Core2350B NEO9990: firmware](core2350b-firmware.md) | V9990 firmware image: bus engine, build, flashing, console |
+| [V9990 software tested](v9990-software-tested.md) | Titles tried on the Core2350B board and their results |
 
 Ready-to-flash Core2350B images are in [`firmware/`](../firmware/).

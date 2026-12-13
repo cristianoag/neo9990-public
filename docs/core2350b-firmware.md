@@ -4,7 +4,7 @@ Firmware for the Waveshare Core2350B board ([hardware](core2350b-hardware.md)):
 an emulation of the Yamaha V9990 (GFX9000 compatible) on ports 60h-6Fh. Video
 memory is 512KB: the lower bank in SRAM, the upper bank in the module PSRAM.
 
-The ready-to-flash image, `neo9990-v9990-v1.00.uf2`, is in
+The ready-to-flash image, `neo9990-v9990-v1.02.uf2`, is in
 [`firmware/`](../firmware/). The sources are in
 [`software/core2350b`](../software/core2350b/).
 
@@ -48,10 +48,13 @@ The engine is in `common/bus.pio` and `common/bus.c`. It uses no decoder chip:
   A0-A3 on GP0-3, D0-D7 on GP4-11, the decode field on GP20-25
   (A4 A5 A6 A7 /M1 /IORQ), /RD and /WR on GP26-27, and /INT, /WAIT, /BUSDIR on
   GP28-30. /RESET is GP31. See the [GPIO map](core2350b-hardware.md#gpio-map).
-- **Monitor state machine.** Waits for /IORQ to fall, lets the address and /RD
-  settle, then compares the 6-bit decode field with `010110b`. A match is pushed to core1
-  through a DMA ring as a snapshot of GP0-GP31. For a read it also pulls /WAIT
-  and /BUSDIR low at once and wakes the read state machine.
+- **Monitor state machine.** Waits for /IORQ to fall, lets the address settle,
+  then compares the 6-bit decode field with `010110b`. A match is then held until
+  /RD or /WR is really low, because on a real MSX the strobes fall well after
+  /IORQ and sampling /RD at a fixed delay mistook reads for writes. The cycle is
+  pushed to core1 through a DMA ring as a snapshot of GP0-GP31. For a read the
+  monitor also pulls /WAIT and /BUSDIR low at once and wakes the read state
+  machine.
 - **Read state machine.** Waits for core1 to confirm that every earlier access
   has been applied, takes the answer byte from a 16-word table with two DMA
   channels, drives D0-D7, then releases /WAIT, the data bus and /BUSDIR. Reads
@@ -64,9 +67,9 @@ The engine is in `common/bus.pio` and `common/bus.c`. It uses no decoder chip:
   /RESET (an MSX reset resets the emulated chip, not the module).
 
 Two constants in `bus.pio` set the bus timing and can be tuned:
-`DECODE_SETTLE` (cycles between /IORQ falling and the decode, so that /RD and
-the address are stable) and `WRITE_SETTLE` (extra settling of the data bus before
-a write is sampled). The PIO runs at 384MHz, 2.6ns per cycle.
+`DECODE_SETTLE` (cycles between /IORQ falling and the decode, so that the
+address is stable) and `WRITE_SETTLE` (extra settling of the data bus after /WR
+falls, before a write is sampled). The PIO runs at 384MHz, 2.6ns per cycle.
 
 ## Video
 
@@ -77,7 +80,9 @@ emulated chip's vertical blank and line events. The clocks are overclocked to
 
 ## Console
 
-The USB serial port accepts:
+The USB serial port (115200 8N1, it shows up as a COM port) only answers when the
+terminal asserts DTR (Windows terminals such as PuTTY and Tera Term do; some
+others need "DTR" enabled). It accepts:
 
 | Command | Meaning |
 | --- | --- |

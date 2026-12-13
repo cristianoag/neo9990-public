@@ -10,7 +10,7 @@
 # PICOTOOL_DIR to use other copies.
 
 CHIP    := v9990
-VERSION ?= v1.00
+VERSION ?= v1.02
 
 HOME_DIR       := $(subst \,/,$(or $(USERPROFILE),$(HOME)))
 PICO_HOME      ?= $(HOME_DIR)/.pico-sdk

@@ -9,7 +9,7 @@ set(NEO_CORE   ${CMAKE_CURRENT_LIST_DIR}/../core)
 string(TOLOWER ${NEO_CHIP} NEO_CHIP_LOWER)
 set(NEO_TARGET neo9990_${NEO_CHIP_LOWER})
 
-set(NEO_FW_VERSION "v1.00" CACHE STRING "Firmware version")
+set(NEO_FW_VERSION "v1.02" CACHE STRING "Firmware version")
 
 set(NEO_SOURCES
     ${NEO_COMMON}/bus.c

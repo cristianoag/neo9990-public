@@ -20,7 +20,7 @@ This repository holds three implementation tracks, from the original real-chip d
 | --- | --- | --- |
 | [Real-chip](hardware/realchip/) | Uses a Yamaha V9990 and a dedicated HDMI conversion/output stage. | Hardware design and fabrication files are published. |
 | [Orange Pi](hardware/orangepi/) | Replaces V9990 hardware with V9990 emulation on an Orange Pi Zero 2W, connected to the MSX bus through a CPLD. | Prototype; backed by test firmware, HDL, and protocol software. Not a finished cartridge. |
-| [Core2350B](hardware/core2350b/) | Replaces V9990 hardware with emulation on a Waveshare Core2350B (RP2350B) wired directly to the MSX bus, with HSTX HDMI/DVI output and USB-C. | Rev 1.0 schematic, routed PCB and initial tests done. V9990 firmware v1.00. |
+| [Core2350B](hardware/core2350b/) | Replaces V9990 hardware with emulation on a Waveshare Core2350B (RP2350B) wired directly to the MSX bus, with HSTX HDMI/DVI output and USB-C. | Rev 1.0 schematic, routed PCB and initial tests done. V9990 firmware v1.02. |
 
 | ![NEO9990 real-chip board, front](hardware/realchip/2025-10-11_19-09.png) | ![NEO9990 real-chip board, rear](hardware/realchip/2025-10-11_19-10.png) |
 |:---:|:---:|
@@ -72,6 +72,7 @@ Rev 1.0 has a finished schematic and a routed PCB, and initial tests have been d
 
 - [Core2350B hardware](docs/core2350b-hardware.md)
 - [Core2350B firmware](docs/core2350b-firmware.md)
+- [Tested V9990 software](docs/v9990-software-tested.md): the list of games and programs tested on the cartridge, with results per firmware version
 - [KiCad project](hardware/core2350b/neo9990/neo9990.kicad_pro)
 - [GPIO assignment](hardware/core2350b/neo9990/gpio-map.csv)
 
@@ -100,10 +101,6 @@ Each implementation keeps its own hardware and implementation-specific software.
 Contributions are welcome through issues and pull requests. Keep changes scoped to the correct implementation directory and state clearly whether they affect the real-chip board, the Orange Pi prototype, or a future track.
 
 Hardware changes should include the corresponding fabrication/CAD outputs when applicable. Prototype software and HDL changes should include focused tests and should not claim unverified board-level operation.
-
-## Sponsoring
-
-You can support NEO9990 development through [GitHub Sponsors](https://github.com/sponsors/cristianoag).
 
 ## Third-party notices and references
 
