@@ -4,7 +4,7 @@ Firmware for the Waveshare Core2350B board ([hardware](core2350b-hardware.md)):
 an emulation of the Yamaha V9990 (GFX9000 compatible) on ports 60h-6Fh. Video
 memory is 512KB: the lower bank in SRAM, the upper bank in the module PSRAM.
 
-The ready-to-flash image, `neo9990-v9990-v1.02.uf2`, is in
+The ready-to-flash image, `neo9990-v9990-v1.03.uf2`, is in
 [`firmware/`](../firmware/). The sources are in
 [`software/core2350b`](../software/core2350b/).
 

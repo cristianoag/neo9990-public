@@ -13,42 +13,63 @@ Software that has been run on the Core2350B board with a real MSX, and how it be
 
 ## Test setup
 
-Record the setup once here, and note any row that differs from it.
-
 | Item | Value |
 | --- | --- |
 | Board | NEO9990 Core2350B, rev 1.0 |
-| Firmware | V9990 v1.01 (see the [software log](../software/core2350b/docs/log.md)) |
-| MSX | |
-| Moonsound / other cartridges | |
+| Firmware | V9990 v1.01+, Superimpose v1.06+ |
+| MSX | Sharp Hotbit HB-8000, MSX2+ FS-A1FX, TRHMSX FPGA MSX++, MSX TurboR FS-A1GT|
+| Moonsound / other cartridges | PicoVerse 2350 |
 | Display | HDMI/DVI |
 
 ## Software
 
-| Title | Type | Result | Firmware | Date | Notes |
-| --- | --- | --- | --- | --- | --- |
-| Barbarian - Psygnosis (1987)(MSX Port by DiHalt Sudio)(V9990) | Game | Tested | v1.01 | 2026-12-10 | Working OK. |
-| Battle Bomber (Bit Boyz, 1996) | Game, MSX-DOS 2 | Tested | v1.01 | 2026-12-10 | Title, loading screen and the selection menu show and can be navigated. With v1.00 the menu did not appear: the bus code mistook port reads for writes, fixed in v1.01. |
-| Chase H.Q. - TAITO (1988) [V9990 by DiHaltStudio] | Game | Tested | v1.01 | 2026-12-10 | Working OK. |
-| Chibi Akumas - Episode 1: Invasion | Game | Tested | v1.01 | 2026-12-10 | Works fine. |
-| Codename INTRUDER - Bitvision (2018) [Requires V9990] [original] [4196] | Game | Tested | v1.01 | 2026-12-10 | Working OK. |
-| Combat School v1.0 - Konami (1987)[MSX Port by DiHalt Studio][V9990] | Game | Tested | v1.01 | 2026-12-10 | Working OK. |
-| Dreams Puzzle | Game | Tested | v1.02 | 2026-12-13 | Works, no flicker. Audio is MSX-MUSIC/FMPAC. Also works fine when emulated by the PicoVerse. The flicker in v1.01 was fixed in v1.02. |
-| Eggbert | Game | Tested | v1.01 | 2026-12-10 | Works fine. Tested with MSX-MUSIC/FMPAC emulated by the PicoVerse 2350. The MSX-AUDIO audio profile is not detected by the game. |
-| Freddy Hardest v1.0 - Dinamic Softwate (1987)[MSX Port by DiHalt Studio][V9990 & OPL4] | Game | Tested | v1.01 | 2026-12-10 | Working OK. The OPL4 audio, emulated with the OPL4 audio profile on the PicoVerse 2350, also works OK. |
-| Galaga (Namco, 1981) [V9990 by Ricbit] | Game | Tested | v1.01 | 2026-12-10 | Working OK.|
-| Galaga v2 - Namco (1981)[V9990 by Ricbit]| Game | Tested | v1.01 | 2026-12-10 | Working OK.|
-| Ghosts'n Goblins (ASM) | Game | Tested | v1.01 | 2026-12-10 | Tested on an MSX2. Also works on an MSX1. |
-| KAI Magazine Life on Earth | Game | Failed | v1.01 | 2026-12-10 | Black screen. |
-| Mad Mix 2 - Enhanced (1990) Topo Soft [Enhancement by DiHalt-Guantxip - Needs V9990 - v1.0] [AI] [12246] | Game | Tested | v1.02 | 2026-12-13 | Works, no flicker. The flicker in v1.01 was fixed in v1.02 (faster 16bpp rendering). |
-| Mortal Kombat (by Bokor) - Beta | Game | Tested | v1.01 | 2026-12-10 | Works (beta version). |
-| Mr Balloon V9990 version - Mapax (2023) | Game | Tested | v1.01 | 2026-12-10 | Works fine, with MSX-MUSIC/FMPAC audio as well. |
-| MSX in a Row - Mapax (2019) (Fixed) (V9990) | Game | Tested | v1.02 | 2026-12-12 | Splash screen and menu are stable (16bpp, 424 lines). Flicker and artifacts in v1.01 were caused by slow 16bpp rendering, fixed in v1.02. Audio is FMPAC. |
-| Neon Revenant -V9990 v1.2 - Kanon AI (2026)[WIP] | Game | Failed | v1.01 | 2026-12-10 | Black screen on the V9990 monitor. The game does not run. |
-| Pinball Dreams Build 144 - Digital Illusions (1992)[MSX Port by Maggoo][OPL4 & V9990] | Game | Partial | v1.01 | 2026-12-10 | Works, with minor flickering. The ROM is ASCII16 and had been detected as ASCII8. The OPL4 emulated by the PicoVerse also works OK. |
-| Prince of Persia - Brøderbund (1989) [MSX Port by Carlos Bokor] [V9990] [V9990 - RGB Color Scheme v201026] | Game | Tested | v1.01 | 2026-12-10 | Tested on an MSX2 only. |
-| The Secret Of Monkey Island - Lucas Arts (1990)(MSX Version by Maggoo v06112026)[V9990] | Game | Failed | v1.01 | 2026-12-10 | Loads and shows the Lucasfilm Games splash screen, then freezes. |
-| Shao-Lin's Road v1.0.0 - Konami (1985)[V9990 by DiHaltStudio] | Game | Tested | v1.01 | 2026-12-10 | Working OK. |
-| Soccer League - Fausto Pracek (2026)[MSXdev2025)[V9990 Required] | Game | Tested | v1.01 | 2026-12-10 | Working OK. |
-| V9990 Flying Logos (2025) Edd Biddulph [Needs GFX9000] [Original] [9484] | Demo | Tested | v1.01 | 2026-12-10 | Working OK. |
-| Xybots v1.01 DiHalt Studio (1989)[V9990] | Game | Tested | v1.01 | 2026-12-10 | Working OK. |
+| Title | Type | Minimal Compatibility |  Mapper | Audio | Result | Firmware | Date | Notes | Link |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Another World (2025) Edd Biddulph [Remake for V9990 and OPL4] | Game | TurboR | ASCII16-X | OPL4 (YMF278B) | Tested | v1.02 | 2026-12-13 | Working OK. | https://download.file-hunter.com/Games/MSX%20Turbo-R/ROM/Another%20World%20(2025)%20Edd%20Biddulph%20[Remake%20for%20V9990%20and%20OPL4]%20[Build%202].zip|
+| Attack of the Petscii Robots v1.2 | Game | MSX1 | ASCII8 | OPL4 (YMF278B) | Tested | v1.06 superimpose | 2026-12-19 | Working OK. | https://www.msxdev.org/2023/09/19/msxdev23-18-attack-of-the-petscii-robots/|
+| Barbarian - Psygnosis (1987)(MSX Port by DiHalt Sudio)(V9990) | Game | MSX1 | ASCII16 | PSG | Tested | v1.01 | 2026-12-10 | Working OK. | https://github.com/DiHaltStudio/barbarian-psygnosis-v9990 |
+| Battle Bomber (Bit Boyz, 1996) | Game | MSX1 | Disk | OPL4 (YMF278B) |  Tested | v1.01 | 2026-12-10 | Only FX, no music. Working OK. | https://www.msx.org/downloads/games/puzzle/battle-bomber-10 |
+| Calculus Demo (1997)(Compjoetania) | Demo | MSX2 | Disk | MSX-AUDIO | Tested | v1.11 superimpose | 2026-12-27 | Working OK. | https://www.planetemu.net/en/rom/msx-msx2-various-dsk/calculus-demo-1997-compjoetania |
+| Chase H.Q. - TAITO (1988) [V9990 by DiHaltStudio] | Game | MSX2 | ASCII16 | PSG| Tested | v1.01 | 2026-12-10 | Working OK. | https://github.com/DiHaltStudio/chasehq-v9990|
+| Chibi Akumas - Episode 1: Invasion | Game | MSX1 | Disk | PSG | Tested | v1.01 | 2026-12-10 | Working OK. | https://www.chibiakumas.com/games/ |
+| City Bomber Konami 1987 by DiHalt Studio [V9990] | Game | MSX1 | ASCII16 | OPL4 (YMF278B)  | Tested | v1.08 superimpose | 2026-12-26 | Working OK.  | https://github.com/DiHaltStudio/citybomber-v9990 |
+| Codename INTRUDER - Bitvision (2018) [Requires V9990] [original] [4196] | Game | MSX1 | ASCII16 | PSG, SCC| Tested | v1.01 | 2026-12-10 | Working OK. This game uses the two screens for gameplay. | https://download.file-hunter.com/Games/MSX1/ROM/Codename%20INTRUDER%20-%20Bitvision%20(2018)%20[Requires%20V9990]%20[original]%20[4196].zip |
+| Combat School v1.0 - Konami (1987)[MSX Port by DiHalt Studio][V9990] | Game | MSX1 | ASCII16 | PSG | Tested | v1.01 | 2026-12-10 | Working OK. | https://github.com/DiHaltStudio/combat-school-v9990 |
+| Commando - Capcom (1985) [V9990 by DiHaltStudio] | Game | TurboR | ASCII16 | OPL4 (YMF278B) | Tested | v1.08 superimpose | 2026-12-26 | Working OK. | https://github.com/DiHaltStudio/commando-v9990 |
+| Cycling Pro - MSX Club Tridentum (2026) | Game | MSX1 | PLA-16 | PSG | Tested | v1.10 superimpose | Working OK. |  |
+| Dragon Spirit (2026) (Namco)(en)[TurboR-V9990-OPL4] | Game | TurboR | ASCII16-X | OPL4 (YMF278B) | Not tested | Not tested | Not tested | Not tested |
+| Dreams Puzzle | Game | MSX1 | ASCII16  | MSX-MUSIC/FMPAC (YM2413) | Tested | v1.02 | 2026-12-13 | Working OK. | https://www.msxdev.org/2018/07/26/msxdev18-5th-entry-dreams-puzzle/ |
+| Eggbert | Game | MSX1 | Disk | MSX-MUSIC/FMPAC (YM2413), MSX-AUDIO | Tested | v1.01 | 2026-12-10 | Working OK. | https://download.file-hunter.com/Games/MSX2/DSK/Eggbert%20(1994)(Fony)[V9990%20Version).zip |
+| Eye of the Beholder - Westwood Associates / SSI 1991 (MSX Port by DiHalt Studio) [V9990] | Game | MSX1 | Disk | OPL4 (YMF278B) | Tested | v1.08 superimpose | 2026-12-26 | Working OK. Requires 512KB of mapped RAM + MSX mouse (Retrolink USB works fine). | https://github.com/DiHaltStudio/eyeofthebeholder-msx2-v9990 |
+| FIFA 2026 - EA Sports (2026)[V9990] | Game | Not tested | Not tested | Not tested | Not tested | Not tested | Not tested | Not tested |
+| Freddy Hardest v1.0 - Dinamic Softwate (1987)[MSX Port by DiHalt Studio][V9990 & OPL4] | Game | MSX1 | ASCII16 | OPL4 (YMF278B) |  Tested | v1.01 | 2026-12-10 | Working OK.  | https://download.file-hunter.com/Games/MSX1/ROM/Freddy%20Hardest%20v1.0%20-%20Dinamic%20Softwate%20(1987)[MSX%20Port%20by%20DiHalt%20Studio][V9990%20&%20OPL4].zip | 
+| Galaga (Namco, 1981) [V9990 by Ricbit] | Game | MSX1 | PLA-32 | PSG | Tested | v1.07 superimpose | 2026-12-10 | Working OK.  | https://download.file-hunter.com/Games/MSX1/ROM/Galaga%20-%20Namco%20(1981)[V9990%20by%20Ricbit].zip |
+| Galaga v2 - Namco (1981)[V9990 by Ricbit]| Game | MSX1 | PLA-32 | PSG | Tested | v1.07 superimpose | 2026-12-10 | Working OK.  | https://download.file-hunter.com/Games/MSX1/ROM/Galaga%20v2%20-%20Namco%20(1981)[V9990%20by%20Ricbit].zip |
+| Ghosts'n Goblins (ASM) | Game | MSX1 | Konami SCC | SCC | Tested | v1.01 | 2026-12-10 | Working OK. | Commercial - https://asm-msx.blogspot.com/ | 
+| Golder Power Disk 12 | Demo | |||||||https://www.msx.org/download/downloads/diskmags/gpd/GPD12.LZH|
+| Hi-Spec Snowfall | Demo | MSX2 |||||||http://www.tni.nl/products/hispecsnowfall.html|
+| KAI Magazine Life on Earth | Game | MSX2 | Konami SCC | OPL4 (YMF278B), MSX-MUSIC |  Tested | v1.08 superimpose | 2026-12-22 | Working OK. | Commercial - https://kai-magazine-software.fwscart.com/ |
+| Losaben Aken - V9990 Demo - ASM Team[6164]| Demo | TurboR | Konami SCC | Not tested | Not tested | Not tested | Not tested | Not tested | 
+| Mad Mix 2 - Enhanced (1990) Topo Soft [Enhancement by DiHalt-Guantxip - Needs V9990 - v1.0] [AI] [12246] | Game | MSX1 | ASCII16 | PSG | Tested | v1.02 | 2026-12-13 | Working OK. | https://github.com/DiHaltStudio/madmix2-v9990 |
+| Mortal Kombat (by Bokor) - Beta | Game | MSX1 | Konami SCC | SCC | Tested | v1.01 | 2026-12-10 | Works (beta version). | Not released yet | 
+| Mr Balloon V9990 version - Mapax (2023) | Game | MSX1 | ASCII16 | MSX-MUSIC/FMPAC (YM2413) | Tested | v1.01 | 2026-12-10 | Working OK. | http://msxbanzai.tni.nl/compo/2014/entries.html |
+| MSX in a Row - Mapax (2019) (Fixed) (V9990) | Game | MSX1 | ASCII16 | MSX-MUSIC/FMPAC (YM2413) | Tested | v1.02 | 2026-12-12 | Working OK.  | https://download.file-hunter.com/Games/MSX1/ROM/MSX%20in%20a%20Row%20-%20Mapax%20(2019)%20(Fixed)%20(V9990).zip|
+| Neon Revenant -V9990 v1.4 - Kanon AI (2026) | Game | TurboR | ASCII8 | MSX-MUSIC/FMPAC (YM2413) | Tested | v1.09 superimpose | 2026-12-26 | Working OK. | https://github.com/kanon-ai/NEON_REVENANT |
+| Not 2D (2017 N.I) | Demo | |||||||[not 2d (2017 N.I)](http://ni.10-59.com/zip/not2d_src.zip)| 
+| Paint 9000 | Image Editor | MSX1 | Disk | None | Tested| 1.11 superimpose | 12/27/2026 | Working OK. | http://www.msx.ch/ftp/Products/Graphics9000/paint9.lzh |
+| Pinball Dreams Build 144 - Digital Illusions (1992)[MSX Port by Maggoo][OPL4 & V9990] | Game | MSX2 | ASCII16 | OPL4 (YMF278B) | Tested | v1.09 superimpose | 2026-12-26 | Working OK. | https://download.file-hunter.com/Games/MSX2/ROM/Pinball%20Dreams%20Build%20144%20-%20Digital%20Illusions%20(1992)[MSX%20Port%20by%20Maggoo][OPL4%20&%20V9990].zip|
+| Planet X9 | Game | MSX1 | ASCII8 | OPL4 (YMF278B) | Tested | v1.06 superimpose | 2026-12-19 | Working OK. Tested on both MSX1 and MSX2. | https://www.msxdev.org/2025/10/03/msxdev25-10-planet-x9/ |
+| Prince of Persia - Brøderbund (1989) [MSX Port by Carlos Bokor] [V9990] [V9990 - RGB Color Scheme v201026] | Game | MSX1 | ASCII16 | PSG | Tested | v1.01 | 2026-12-10 | Working OK. | https://download.file-hunter.com/Games/MSX2+/ROM/Prince%20of%20Persia%20-%20Br%C3%B8derbund%20(1989)[MSX%20Port%20by%20Carlos%20Bokor][V9990][V9990%20-%20RGB%20Color%20Scheme%20v201026].zip|
+| Robocop V9990 Edition - RGMGBR | Game | TurboR | Konami SCC | OPL4 (YMF278B) | Tested | v1.08 superimpose | 2026-12-26 | Working OK. | https://github.com/rgmgbr/robocop-arcade-msxport-v9990|
+| Shao-Lin's Road v1.0.0 - Konami (1985)[V9990 by DiHaltStudio] | Game | MSX1 | Konami SCC | SCC | Tested | v1.01 | 2026-12-10 | Working OK. | https://github.com/DiHaltStudio/Shaolins-Road-MSX-V9990-SCC | 
+|Siesta | Demo | MSX2 |||||||https://ni.x0.com/msx/siesta.html| 
+| Soccer League - Fausto Pracek (2026)[MSXdev2025)[V9990 Required] | Game | MSX1 | ASCII16 | SCC | Tested | v1.01 | 2026-12-10 | Working OK. | https://www.msxdev.org/2026/03/02/msxdev25-34-soccer-league/ | 
+| Sol Negro - Opera Soft (1988) [V9990 by DiHaltStudio] | Game | MSX1 | ASCII16 | PSG | Tested | v1.08 superimpose | 2026-12-26 | Working OK. | https://github.com/DiHaltStudio/Sol-Negro-MSX-V9990 |
+| Symbolic Register | Demo | MSX2 |||||||[https://ni.x0.com/msx/symbolic_register.html](http://ni.10-59.com/zip/symreg.zip)|
+| Teenage Mutant Ninja Turtles - Konami (1989) [V9990 by RicBit] | Game | TurboR | ASCII16 | OPL4 (YMF278B) | Tested | v1.09 superimpose | 2026-12-26 | Working OK. | https://github.com/ricbit/tmnt | s
+| The Secret Of Monkey Island - Lucas Arts (1990)(MSX Version by Maggoo v06112026)[V9990] | Game | MSX2 | NEO-16 | OPL4 (YMF278B) | Tested | v1.08 superimpose | 2026-12-22 | Working OK. | https://download.file-hunter.com/Games/MSX2/ROM/The%20Secret%20Of%20Monkey%20Island%20-%20Lucas%20Arts%20(1990)(MSX%20Version%20by%20Maggoo%20v06112026)[V9990].zip |
+| Twinbee - Konami (1986) [V9990 & SCC by Guantxip] | Game | MSX1 | Konami SCC | SCC | Tested | v1.10 superimpose | 2026-12-26 | Working OK. | |
+| V9990 3D Demo by Edd Biddulph (2025) [Needs GFX9000] [Original] [9485] | Demo | MSX1| PLN-48 | No Audio | Tested | v1.07 superimpose | 2026-12-22 | Working OK. | https://download.file-hunter.com/Demos/V9990%203D%20Demo/V9990-3D-Demo.zip|
+| V9990 Flying Logos Demo (2025) Edd Biddulph [Needs GFX9000] [Original] [9484] | Demo | MSX1 | PLN-32 | No Audio | Tested | v1.01 | 2026-12-10 | Working OK. | https://download.file-hunter.com/Demos/V9990%20Flying%20Logos/V9990-Flying-Logos.zip |
+| Xybots v1.01 DiHalt Studio (1989)[V9990] | Game | MSX1 | ASCII16 | OPL4 (YMF278B) | Tested | v1.01 | 2026-12-10 | Working OK. | https://github.com/DiHaltStudio/Xybots-V9990 |
+| YSIII - Ancient Ys Vanished III - Wanderers from Ys (1989)(Falcom)(ROM Port by Ricbit) | Game | MSX1 | ASCII16-X | Not recorded | Tested | v1.07 superimpose | 2026-12-22 | Working OK. | https://download.file-hunter.com/Games/MSX1/ROM/YSIII%20-%20Ancient%20Ys%20Vanished%20III%20-%20Wanderers%20from%20Ys%20(1989)(Falcom)(ROM%20Port%20by%20Ricbit][V9990].zip

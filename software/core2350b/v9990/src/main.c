@@ -1,5 +1,7 @@
-/*
- * NEO9990 V9990 firmware (GFX9000 compatible video cartridge).
+/* MSX NEO9990 PROJECT
+ * (c) 2026 Cristiano Goncalves (The Retro Hacker)
+ *
+ * main.c - V9990 firmware (GFX9000 compatible video cartridge).
  *
  * Work split
  *   core0 : DVI scan-out interrupt, scanline renderer, USB console
@@ -7,6 +9,10 @@
  *   PIO   : port decode, /WAIT + /BUSDIR, data bus (common/bus.pio)
  * Video memory: 512KB. The lower 256KB bank sits in SRAM, the upper bank in
  * the Core2350B PSRAM (GP47) and reaches the renderer through DMA bursts.
+ *
+ * This work is licensed under a Creative Commons
+ * Attribution-NonCommercial-ShareAlike 4.0 International License.
+ * https://creativecommons.org/licenses/by-nc-sa/4.0/
  */
 #include <assert.h>
 #include <stdio.h>

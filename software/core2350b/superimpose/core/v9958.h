@@ -1,0 +1,249 @@
+/* MSX NEO9990 PROJECT
+ * (c) 2026 Cristiano Goncalves (The Retro Hacker)
+ *
+ * v9958.h - V9958 core interface: HRA!'s MSX2+ class VDP (a V9958 superset), used by the
+ * superimpose firmware as the MSX2 shadow (the geo3d coprocessor of the V9968
+ * cartridge is not part of this copy). Plain C, no Pico SDK.
+ *
+ * Port block, as offsets from the base of the 8-port window (88h for the
+ * cartridge next to the host's VDP, 98h when it replaces the host's VDP):
+ *   0 VRAM data     1 control / status   2 palette      3 indirect register
+ *   4 interrupt control
+ *
+ * Core usage on the RP2350 mirrors the V9990 core: core1 serves bus events and
+ * runs the command engine, core0 renders and delivers the timing events; only
+ * core1 writes registers, core0 sets status/interrupt flags atomically.
+ *
+ * Sources: HRA!'s RTL (hra1129/V9968_Cartridge, fpga/.../src/v9968), the V9968
+ * programmer's manual.
+ *
+ * Third-party origin: follows HRA!'s V9968 RTL, Copyright (C) 2025 Takayuki
+ * Hara, and is used under that project's conditions, including its
+ * non-commercial clause. See software/core2350b/THIRD_PARTY_NOTICES.md.
+ *
+ * Project contributions are licensed under a Creative Commons
+ * Attribution-NonCommercial-ShareAlike 4.0 International License.
+ * https://creativecommons.org/licenses/by-nc-sa/4.0/
+ * Third-party RTL-derived material retains its original terms as noted above.
+ */
+#ifndef V9958_H
+#define V9958_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifndef V9958_HOT
+#if defined(PICO_ON_DEVICE) && PICO_ON_DEVICE
+#define V9958_HOT __attribute__((section(".time_critical.v9958")))
+#else
+#define V9958_HOT
+#endif
+#endif
+
+#define V9958_VRAM_SIZE   0x40000u          /* 256KB */
+#define V9958_VRAM_MASK   (V9958_VRAM_SIZE - 1u)
+
+#define V9958_SET_BITS(field, mask) \
+    ((void)__atomic_fetch_or(&(field), (uint8_t)(mask), __ATOMIC_RELAXED))
+#define V9958_CLR_BITS(field, mask) \
+    ((void)__atomic_fetch_and(&(field), (uint8_t)~(mask), __ATOMIC_RELAXED))
+
+/* Ports */
+#define V9958_PORT_VRAM        0
+#define V9958_PORT_CTRL        1
+#define V9958_PORT_PALETTE     2
+#define V9958_PORT_INDIRECT    3
+#define V9958_PORT_INT         4
+
+/* Interrupt sources (port 4 bits) */
+#define V9958_INT_FRAME        0x01     /* F  : S#0 bit7 */
+#define V9958_INT_LINE         0x02     /* FH : S#1 bit0 */
+#define V9958_INT_CMD_END      0x04     /* CE end (V9968) */
+
+/* S#0 sprite bits kept by the renderer */
+#define V9958_S0_5S            0x40
+#define V9958_S0_C             0x20
+
+/* S#2 bits */
+#define V9958_S2_CE            0x01
+#define V9958_S2_EO            0x02
+#define V9958_S2_BD            0x10
+#define V9958_S2_HR            0x20
+#define V9958_S2_VR            0x40
+#define V9958_S2_TR            0x80
+
+/* Screen modes ({M5,M4,M3,M2,M1}, decoded) */
+typedef enum {
+    V9958_MODE_G1, V9958_MODE_G2, V9958_MODE_G3, V9958_MODE_G4,
+    V9958_MODE_G5, V9958_MODE_G6, V9958_MODE_G7,
+    V9958_MODE_T1, V9958_MODE_T2, V9958_MODE_MC,
+    V9958_MODE_NONE
+} v9958_mode_t;
+
+/* Command engine state (see v9958_cmd.c; names follow vdp_command.v) */
+typedef struct {
+    /* registers as the RTL keeps them */
+    uint16_t reg_sx;        /* 12 bits */
+    uint32_t sy;            /* 13.8 fixed point, 21 bits (written by R#34/35) */
+    uint16_t reg_dx;        /* 9 bits */
+    uint16_t dy;            /* 11 bits (written by R#38/39) */
+    uint16_t reg_nx, reg_ny;/* 11 bits */
+    uint8_t  color;         /* R#44 */
+    uint8_t  arg;           /* R#45 */
+    uint8_t  op;            /* R#46 high nibble of the running command */
+    uint8_t  lop;
+    uint16_t vx, vy;        /* LRMM unit vector, signed 8.8 */
+    uint16_t wsx, wex;      /* LRMM window, 9 bits */
+    uint16_t wsy, wey;      /* 11 bits */
+    uint32_t font_addr;     /* LFMM: 18-bit linear source (R#32-R#34) */
+
+    /* execution */
+    uint8_t  state;
+    uint8_t  pixel_step;    /* 1, 2 or 4 */
+    bool     wide;          /* 512-pixel mode at start */
+    uint32_t sx, sx2, sy2;  /* 12.8 / 13.8 fixed point */
+    uint16_t dx;
+    uint16_t nx, ny, nyb;
+    uint8_t  bit_count;
+    uint8_t  source;        /* pixel to write (after the window/font) */
+    uint8_t  fore_color;
+    uint8_t  font_byte;
+    bool     transfer_ready;/* TR */
+    bool     read_color;    /* S#7 was read during LMCM */
+    bool     border_detect; /* BD */
+    uint8_t  status_color;  /* S#7 (S#8/S#9 show SX itself) */
+    bool     rtl_lmcm;      /* LMCM reads (DX, DY) like vdp_command.v (tests) */
+    bool     lmcm_lag;      /* rtl_lmcm: the read uses the counters before the */
+    uint16_t lmcm_dx, lmcm_dy;  /* last advance, as in the RTL */
+} v9958_cmd_state_t;
+
+typedef struct v9958 {
+    uint8_t  *vram;          /* 256KB, physical layout (G6/G7 interleave) */
+
+    uint8_t  regs[64];       /* R#0-R#27 as stored (A17 masks applied) */
+    uint8_t  latch;          /* first byte of a port 1 pair / palette */
+    bool     second;         /* port 1: waiting for the second byte */
+    uint8_t  reg_ptr;        /* R#17 */
+    bool     reg_noinc;      /* R#17 bit7 */
+    bool     lock_ext;       /* port 4 bit7: R#20/R#21 locked (current spec only) */
+    bool     spec_old;       /* the earlier V9968 register map, see below; kept across reset */
+    volatile bool spec_next; /* what spec_old becomes at the next reset */
+
+    uint32_t vram_addr;
+    bool     vram_noinc;     /* first access after a write address */
+
+    uint8_t  pal_index, pal_phase, pal_r, pal_g;
+    uint16_t palette[256];   /* 0RRRRRGGGGGBBBBB, 5 bits each */
+    volatile uint32_t pal_gen;  /* counts palette writes (renderer colour cache) */
+    bool     gamma;          /* apply the cartridge's output gamma */
+
+    volatile uint8_t int_flags;   /* V9958_INT_* */
+    volatile uint8_t sprite_status; /* S#0 bits 6..0 (5S, C, 5th number) */
+    volatile uint16_t col_x, col_y; /* S#3-S#6 */
+    volatile uint8_t video_status;  /* S#2 VR/HR/EO, written by the video side */
+
+    v9958_cmd_state_t cmd;
+
+    /* video timing state (core0) */
+    volatile uint16_t cur_line;    /* display line being rendered */
+    uint8_t  field;                /* toggles every frame */
+    uint8_t  blink_base, blink_counter;
+    bool     blink_page;           /* ff_interleaving_page (1 = "on" period) */
+    uint8_t  shuffle_start;        /* sprite priority shuffle (R#25 SPS) */
+    bool     hr_toggle;            /* host builds: HR flips on every S#2 read */
+
+} v9958_t;
+
+/* ---- lifecycle ---- */
+void v9958_init(v9958_t *v, uint8_t *vram);
+void v9958_reset(v9958_t *v);
+/* Selects the register map (see above); takes effect at the next reset. */
+void v9958_set_spec_old(v9958_t *v, bool old);
+
+/* ---- bus interface (port = offset 0..7 in the cartridge block) ---- */
+V9958_HOT void    v9958_write_port(v9958_t *v, uint8_t port, uint8_t data);
+V9958_HOT uint8_t v9958_read_port(v9958_t *v, uint8_t port);
+/* a read the CPU was answered with `value` (the firmware's read table) */
+V9958_HOT uint8_t v9958_read_port_seen(v9958_t *v, uint8_t port, uint8_t value);
+V9958_HOT uint8_t v9958_peek_port(const v9958_t *v, uint8_t port);
+
+/* Two generations of the V9968 register map exist (openMSX: V9958_NEW and
+ * V9958_OLD); software is written for one of them.
+ *   current: after reset R#20/R#21 are locked (port 4 bit7) and V58 = 1 (V9958
+ *            compatible). R#20 = [S16][CEIE][FIL][EPAL][SP3][ILNS][SVNS][HS];
+ *            R#21 bit0 = V58 (0 enables the extended commands and the 256KB VRAM).
+ *   old    : no lock, V9968 mode from reset. R#20 = [S16][EVR][ECOM][EPAL][SP3]
+ *            [ILNS][SVNS][HS]; R#21 = [CEIE][FIL][-][-][-][-][-][FID].
+ * v9958_evr: 256KB VRAM (A17 in the address registers); v9958_ecom: extended
+ * commands (wide NX/NY, XHR, FG4). v9958_v58 is "no extended commands". */
+static inline bool v9958_ecom(const v9958_t *v) {
+    return v->spec_old ? (v->regs[20] & 0x20) != 0 : !(v->regs[21] & 1);
+}
+static inline bool v9958_evr(const v9958_t *v) {
+    return v->spec_old ? (v->regs[20] & 0x40) != 0 : !(v->regs[21] & 1);
+}
+static inline bool v9958_fil(const v9958_t *v) {
+    return v->spec_old ? (v->regs[21] & 0x40) != 0 : (v->regs[20] & 0x20) != 0;
+}
+static inline bool v9958_ceie(const v9958_t *v) {
+    return v->spec_old ? (v->regs[21] & 0x80) != 0 : (v->regs[20] & 0x40) != 0;
+}
+
+static inline bool v9958_irq_pending(const v9958_t *v) {
+    uint8_t en = (uint8_t)(((v->regs[1] >> 5) & 1) |          /* IE0 */
+                           ((v->regs[0] >> 3) & 2) |          /* IE1 */
+                           (v9958_ceie(v) ? 4 : 0));          /* CEIE */
+    return (v->int_flags & en) != 0;
+}
+
+/* ---- register helpers ---- */
+v9958_mode_t v9958_mode(const v9958_t *v);
+static inline bool v9958_v58(const v9958_t *v)  { return !v9958_ecom(v); }
+static inline bool v9958_sp3(const v9958_t *v)  { return v->regs[20] & 0x08; }
+static inline bool v9958_epal(const v9958_t *v) { return v->regs[20] & 0x10; }
+/* G6/G7 without sprite mode 3 store VRAM interleaved (two banks). */
+bool v9958_interleave(const v9958_t *v);
+static inline uint32_t v9958_phys(bool interleave, uint32_t a) {
+    if (!interleave) return a & V9958_VRAM_MASK;
+    return (a & 0x20000u) | ((a & 1u) << 16) | ((a >> 1) & 0xFFFFu);
+}
+unsigned v9958_display_height(const v9958_t *v);   /* 192, 212, 384 or 424 */
+unsigned v9958_lines_per_field(const v9958_t *v);  /* 192 or 212 */
+
+/* ---- video timing events (called by the video output driver) ---- */
+void v9958_video_vblank_start(v9958_t *v);
+void v9958_video_vblank_end(v9958_t *v);
+/* Called when the VDP is about to render display line `line` (0..): fires
+ * the line interrupt of the previous line and the frame interrupt. */
+void v9958_video_line(v9958_t *v, unsigned line);
+
+/* ---- rendering ---- */
+/* Superimpose firmware: the renderer reads the VRAM through a block cache in
+ * SRAM that is dropped once per frame (v9958_video_vblank_end bumps
+ * v9958_vc_gen). `v9958_vram_fetch`, when set, copies `len` bytes of VRAM to
+ * SRAM (a PSRAM burst on the board); it defaults to memcpy. */
+extern void (*v9958_vram_fetch)(void *dst, const void *src, uint32_t len);
+extern uint32_t v9958_vc_gen;
+void v9958_prefetch_patterns(const v9958_t *v);
+extern unsigned v9958_dbg_flags;
+V9958_HOT void v9958_render_line(v9958_t *v, unsigned line,
+                                 uint16_t *out, unsigned out_width);
+uint16_t v9958_backdrop_rgb565(const v9958_t *v);
+
+/* ---- command engine (v9958_cmd.c) ---- */
+void v9958_cmd_write_reg(v9958_t *v, unsigned reg, uint8_t data);
+/* Runs the command engine for up to `budget` clocks of the 85.9MHz engine
+ * clock; returns the clocks used (0 when idle or waiting for the CPU). */
+V9958_HOT unsigned v9958_cmd_step(v9958_t *v, unsigned budget);
+/* Tests: run LRMM through the general per-pixel code only (no fast path). */
+extern bool v9958_cmd_reference;
+/* Optional: v9958_cmd_step returns early (between pixels, after at least 32
+ * clocks) once this word differs from its value at the call, so a long
+ * budget does not keep the caller from other work (the firmware watches the
+ * bus event ring's DMA write address). */
+extern const volatile uint32_t *v9958_cmd_watch;
+static inline bool v9958_cmd_busy(const v9958_t *v) { return v->cmd.state != 0; }
+void v9958_cmd_read_color(v9958_t *v);      /* S#7 read */
+void v9958_cmd_clear_bd(v9958_t *v);        /* S#9 read */
+
+#endif
