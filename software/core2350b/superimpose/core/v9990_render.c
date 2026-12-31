@@ -56,8 +56,32 @@ V9990_HOT bool v9990_display_off(const v9990_t *v) {
            v9990_display_mode(v) == V9990_MODE_STANDBY;
 }
 
+V9990_HOT void v9990_update_blank_hold(v9990_t *v) {
+    /* Plain GFX9000 games clear DISP while redrawing. Arm only after an
+     * opaque picture, so boot and intentional overlays show the host. */
+    /* A command can start and finish between output frames. Only the bus
+     * writes the sequence, so sampling it cannot lose a concurrent update. */
+    uint32_t seq = v->redraw_seq;
+    bool redraw = seq != v->last_redraw_seq;
+    v->last_redraw_seq = seq;
+    if (v->video9000_written || !v->ys_ignore ||
+        V9990_DSPM(v->regs[V9990_R_SCREEN_MODE0]) == 3) {
+        v->blank_hold = 0;
+    } else if (v->regs[V9990_R_CONTROL] & V9990_R8_DISP) {
+        v->blank_hold = V9990_BLANK_FRAMES + 1;
+    } else if (v->blank_hold) {
+        /* Count idle frames only. Background writes cannot acquire the
+         * display at boot or after the host has taken over. */
+        if (redraw || (v->status & V9990_ST_CE))
+            v->blank_hold = V9990_BLANK_FRAMES + 1;
+        else
+            --v->blank_hold;
+    }
+}
+
 V9990_HOT uint16_t v9990_border_rgb565(const v9990_t *v) {
-    return v9990_display_off(v) ? (uint16_t)V9990_KEY_RGB565 : v9990_backdrop_rgb565(v);
+    if (!v9990_display_off(v)) return v9990_backdrop_rgb565(v);
+    return v->blank_hold ? 0 : (uint16_t)V9990_KEY_RGB565;
 }
 
 V9990_HOT static void fill(uint16_t *out, unsigned n, uint16_t c) {

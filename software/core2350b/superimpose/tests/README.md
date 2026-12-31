@@ -9,6 +9,67 @@ python -m pip install pyserial numpy opencv-python
 
 The host suite builds and runs BD16 and palette YS, G5/G6, SCREEN 2 pattern, blanking IRQ and B1 overlay checks. It compares the console and BASIC writes, replays the pattern and checks 636 composed lines against a scalar reference. It also tests the video detector against a partial stale row, camera noise, movement and blank input. It needs no board.
 
+## Yume Penguin Monogatari on MSX2
+
+Use the SCC port in SCREEN 5 with automatic view and 75% scanlines.
+Play through the first stage until the mountain comes into view. Watch for
+a black rectangle in the clouds at the upper right. The timer and gauge
+should stay fixed at the bottom as the playfield scrolls. Leave `rast` at 0.
+
+```powershell
+python tests/timing.py COM3 --seconds 12
+python tests/yume.py --device 0 --frames 300
+```
+
+Repeat after returning to the title and starting another game. Run the
+camera test with white clouds across the top, before the tree appears.
+It requires at least 60 bright sky frames and checks for a black patch
+at the right edge. Use `--load` to replay a grayscale capture from `flicker.py`.
+
+Expect zero skipped and late lines. Check `hist` after the timing sample.
+The change to R#23 = 0Ch belongs near the end of the frame and the return
+to 04h belongs in vertical blank. The host suite checks the interrupt
+selection in `raster_sync.c` and both starting pages across the page
+boundary in `g4.c`. It compares pixels with v1.14 and counts cache misses.
+
+## Gradius / Nemesis Wavegame on MSX2
+
+Run the opening through player selection. Check that the menu stays visible
+below the logo. During gameplay check that the power meter stays at the bottom
+and no black band crosses the ship or scenery. Wait for solid terrain above
+and below the ship before starting the timing test. The empty star field alone
+can pass even when the terrain flickers.
+
+```powershell
+python tests/timing.py COM3 --seconds 12
+```
+
+Expect zero skips and late lines. Outside the measurement, check `rast` for
+active replay and `stat` for advancing status-read frames if host /INT is absent.
+The host suite tests the two interrupt handlers in `raster_sync.c`. In `g3.c`
+it checks both scrolling pages against pre-change pixel hashes and allows
+one active block fetch for the switch to the footer.
+
+## MMP.COM on MSX2
+
+Run MMP.COM and leave the 80-column player screen visible. In the USB console,
+check `snoop` for MSX2 mode 8 (TEXT2), 212 lines, R#12 = E1h and R#13 = 10h.
+Close the terminal, then run the following commands with the V9990 display
+off and automatic view selected.
+
+```powershell
+python tests/timing.py COM3 --seconds 12
+python tests/flicker.py --device 0 --frames 330 --save build/mmp.npy --roi 216 28 216 16
+python tests/flicker.py --load build/mmp.npy --roi 174 80 380 83
+```
+
+These regions cover the title and channel panel while the player is idle.
+During playback use a stationary label instead of the changing channel data.
+Keep an eye on the highlighted characters as well. They should retain their
+alternate colours. The host suite runs `text2.c` to compare both blink phases
+against the scalar renderer, including transitions to and from 40-column text.
+It also checks that MMP's tables fit in the cache without active-display fetches.
+
 ## P2 graphics editor
 
 Use the editor screen with the Block menu and Main Functions panel open. Check `snoop` for automatic YS with YS ignored and `stat` for R#6 = 55h, R#7 = 00h and R#8 = 82h. Allow the console to finish printing. Keep the pointer away from the test regions.

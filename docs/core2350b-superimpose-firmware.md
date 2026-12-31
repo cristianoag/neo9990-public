@@ -31,7 +31,7 @@ the [Video9000 control port](#video9000-control-port-pf), within the [limits](#l
 
 Build with `make` in the [superimpose firmware source folder](../software/core2350b/superimpose/).
 The output is `firmware/neo9990-superimpose-<version>.uf2`. This manual describes version
-1.11. See the [firmware version history](../software/core2350b/superimpose/docs/log.md) for changes.
+1.15. See the [firmware version history](../software/core2350b/superimpose/docs/log.md) for changes.
 
 - To switch pictures without a computer terminal, use the [BOOTSEL button](#bootsel-button).
 - To change settings from a PC, [connect to the USB console](#connecting) and see
@@ -110,8 +110,18 @@ bit set, as long as the **YS enable** bit, R#8 bit 5 (YSE), is 1:
 - In a palette picture YS is bit 7 of the red value of the palette entry (P#1 writes).
 - With R#8 YSE = 0 the V9990 is opaque: its YS bits are ignored and the YS dots show
   their own colour, as on the real chip.
-- A picture that is off (R#8 DISP = 0, or standby mode) is always transparent, whatever YSE
-  says, so the MSX boot screen is visible before the V9990 program starts.
+- With the display off or in standby, the MSX picture shows through at boot and
+  whenever software has explicitly selected superimpose through P#F.
+
+Since v1.14, games that leave P#F at its reset default can briefly turn off the
+V9990 display to redraw a room without exposing the MSX picture. In `view auto`,
+after an opaque V9990 frame (YSE = 0), clearing DISP keeps the output black for
+60 idle output frames (about one second). VRAM writes and command activity
+restart this interval during a redraw. The V9990 picture returns as soon as
+DISP is set. If DISP stays clear past the idle interval, the MSX picture
+returns. Use `view v9990` to keep the host hidden indefinitely. Standby, YSE
+and explicit P#F writes (including `v9k 18`) bypass the delay. A bus reset
+restores the automatic behaviour.
 
 The `view` command overrides all of this. `v9k` shows the port, see
 [`v9k [hex]`](#v9k-hex).
@@ -416,13 +426,22 @@ important on screen, then reset the MSX.
 
 The MSX2 shadow replays the register and palette changes the host made during its last
 complete frame, line by line, so effects such as the MSX2+ boot logo are drawn as the real
-VDP drew them. These commands tune and inspect that.
+VDP drew them. Host /INT takes priority. When it is unavailable, the firmware can
+recognize a vertical interrupt handler that checks S#1 and acknowledges S#0 within
+150 microseconds. It requires recent line interrupts and two consistent NTSC or PAL
+intervals. It rejects polling bursts and intervening S#2 reads. The `stat` counter
+`raster status-read frames` counts frames started by this fallback.
+
+If the host masks line interrupts after a screen split, the firmware checks whether
+the next /INT edge matches vertical blank. The `stat` counter `raster vertical blank relocks`
+counts timing corrections. A correction can occur when a game starts. The counter
+should stay steady during normal scrolling.
 
 ### `rast [us]`
 
 Shifts the replay in time by `us` microseconds (positive = later in the host frame). Without
-a number it prints the current shift. Prints whether the replay is on (it is off when the
-host gives no frame interrupts), the shift, and the number of frames replayed and live.
+a number it prints the current shift. Prints whether the replay is on (it is off without
+a recent complete host frame), the shift, and the number of frames replayed and live.
 
 ### `hist`
 

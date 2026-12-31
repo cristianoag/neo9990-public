@@ -3,7 +3,7 @@
 #
 #   make            build, then copy the UF2 to <repo>/firmware/neo9990-superimpose-<version>.uf2
 #   make clean      remove the build directory (the firmware/ folder is kept)
-#   make VERSION=v1.11
+#   make VERSION=v1.15
 #
 # Needs the Raspberry Pi Pico SDK, an Arm GNU toolchain, CMake and (optionally)
 # Ninja. They are looked up in ~/.pico-sdk (the layout the VS Code Pico extension
@@ -11,7 +11,7 @@
 # PICOTOOL_DIR to use other copies.
 
 CHIP    := superimpose
-VERSION ?= v1.11
+VERSION ?= v1.15
 
 HOME_DIR       := $(subst \,/,$(or $(USERPROFILE),$(HOME)))
 PICO_HOME      ?= $(HOME_DIR)/.pico-sdk

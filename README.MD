@@ -78,7 +78,7 @@ The Core2350B board also runs a V9968 firmware (V9968 + geo3d), but the project 
 
 There is also the superimpose version of the V9990 firmware, which allows overlaying the V9990 output on top of the MSX's internal VDP output. This firmware version allows the use of a single HDMI monitor to display both the V9990 and the MSX's internal VDP. This is the firmware to solve the old pain every MSX user had when trying to use both the internal VDP and the V9990 simultaneously. More information about the superimpose firmware can be found on [Core2350B superimpose firmware](docs/core2350b-superimpose-firmware.md).
 
-The details are in [Core2350B V9968 firmware](docs/core2350b-v9968-firmware.md). The V9968 firmware has not been tested on the board yet.
+The details are in [Core2350B V9968 firmware](docs/core2350b-v9968-firmware.md). 
 
 - [Core2350B hardware](docs/core2350b-hardware.md)
 - [Core2350B firmware](docs/core2350b-firmware.md)
@@ -117,6 +117,7 @@ Hardware changes should include the corresponding fabrication/CAD outputs when a
 
 The NEO9990 Core2350B firmware (`software/core2350b`) builds on the work below.
 Source files that derive from it say so in their header comment.
+The [cartridge case](hardware/core2350b/cases/README.md) is adapted from the MSX cartridge case model by Ludovic Avot.
 
 * **Yamaha V9990 behaviour: openMSX**: Where the Yamaha V9990 Application Manual is silent, the V9990 core follows the
 behaviour of openMSX (`src/video/v9990`, <https://github.com/openMSX/openMSX>), which is released under the GNU General Public License v2.

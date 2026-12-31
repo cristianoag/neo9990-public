@@ -185,9 +185,8 @@ unsigned v9958_dbg_flags;               /* console "dbg": 1 = ignore SP2 in the 
 static uint8_t  vc_data[VC_SETS][VC_BLOCK] __attribute__((aligned(4)));
 static uint32_t vc_tag[VC_SETS];
 
-static inline const uint8_t *vc_ptr(const v9958_t *v, uint32_t phys) {
+static inline const uint8_t *vc_slot(const v9958_t *v, uint32_t phys, unsigned s) {
     uint32_t blk = phys >> 8;
-    unsigned s = (blk ^ ((blk >> 8) << 5)) & (VC_SETS - 1u);
     uint32_t tag = (v9958_vc_gen << 12) | blk;
     if (vc_tag[s] != tag) {
         if (v9958_vram_fetch) v9958_vram_fetch(vc_data[s], v->vram + (blk << 8), VC_BLOCK);
@@ -195,6 +194,30 @@ static inline const uint8_t *vc_ptr(const v9958_t *v, uint32_t phys) {
         vc_tag[s] = tag;
     }
     return vc_data[s] + (phys & (VC_BLOCK - 1u));
+}
+
+static inline const uint8_t *vc_ptr(const v9958_t *v, uint32_t phys) {
+    uint32_t blk = phys >> 8;
+    return vc_slot(v, phys, (blk ^ ((blk >> 8) << 5)) & (VC_SETS - 1u));
+}
+
+/* SCREEN 4 can put names and sprites in a different 16 KiB bank
+ * from the tiles. Partition the same 64 slots by table so a name
+ * lookup cannot evict a colour block on every tile. The fourth
+ * (scrolled) third shares slots with the first. Tags stay physical. */
+enum { G3_PAT = 0, G3_COL = 24, G3_SPG = 48, G3_NAME = 56, G3_SAT = 60 };
+static inline const uint8_t *g3_ptr(const v9958_t *v, unsigned table, uint32_t a) {
+    unsigned mask = table < G3_SPG ? 31 : table == G3_SPG ? 7 : 3;
+    unsigned block = (a >> 8) & mask;
+    if (block >= 24) block -= 24;
+    return vc_slot(v, v9958_phys(false, a), table + block);
+}
+
+/* SCREEN 5 scrolls across two pages 32 KiB apart. Keep each page
+ * in its own 16 slots and leave the upper slots for sprite tables. */
+static inline const uint8_t *g4_row(const v9958_t *v, uint32_t row) {
+    unsigned slot = ((row >> 8) & 15u) | ((row >> 11) & 16u);
+    return vc_slot(v, v9958_phys(false, row), slot);
 }
 
 static inline uint8_t rd(const line_t *l, uint32_t a) {
@@ -260,10 +283,24 @@ static void render_text2(const line_t *l, uint16_t *c) {
  * dot by dot, which took 76us a line on the RP2350 (a line budget is 31us).
  * Here a table gives the six output dots (twelve in TEXT1, whose dots are
  * doubled) of every 6-dot pattern for the current colours, so a character
- * costs two VRAM reads and a few word stores. TEXT2 blinking falls back. */
+ * costs two VRAM reads and a few word stores. Two TEXT2 colour variants
+ * fit in the same space as one doubled TEXT1 glyph. */
 static uint32_t gl_tab[64][6];
-static uint16_t gl_fg, gl_bg;
+static uint16_t gl_fg, gl_bg, gl_bfg, gl_bbg;
 static int gl_t2 = -1;
+
+static void text2_glyphs(unsigned offset, uint16_t fg, uint16_t bg) {
+    const uint32_t pair[4] = {
+        bg * 0x10001u, bg | ((uint32_t)fg << 16),
+        fg | ((uint32_t)bg << 16), fg * 0x10001u
+    };
+    for (unsigned idx = 0; idx < 64; idx++) {
+        uint32_t *g = gl_tab[idx] + offset;
+        g[0] = pair[idx >> 4];
+        g[1] = pair[(idx >> 2) & 3];
+        g[2] = pair[idx & 3];
+    }
+}
 
 static void render_text_direct(const line_t *l, uint16_t *out, unsigned out_w,
                                uint16_t bl565, uint16_t br565) {
@@ -272,13 +309,18 @@ static void render_text_direct(const line_t *l, uint16_t *out, unsigned out_w,
     const unsigned pic = 512, left = (out_w - pic) / 2;
     uint16_t fg = c15_to_565(v->gamma, v->palette[v->regs[7] >> 4]);
     uint16_t bg = c15_to_565(v->gamma, v->palette[v->regs[7] & 15]);
-    if (gl_t2 != (int)t2 || gl_fg != fg || gl_bg != bg) {
+    if (t2) {
+        uint16_t bfg = c15_to_565(v->gamma, v->palette[v->regs[12] >> 4]);
+        uint16_t bbg = c15_to_565(v->gamma, v->palette[v->regs[12] & 15]);
+        if (gl_t2 != 1 || gl_fg != fg || gl_bg != bg) text2_glyphs(0, fg, bg);
+        if (gl_t2 != 1 || gl_bfg != bfg || gl_bbg != bbg) text2_glyphs(3, bfg, bbg);
+        gl_t2 = 1; gl_fg = fg; gl_bg = bg; gl_bfg = bfg; gl_bbg = bbg;
+    } else if (gl_t2 != 0 || gl_fg != fg || gl_bg != bg) {
         for (unsigned idx = 0; idx < 64; idx++) {
             uint16_t *g = (uint16_t *)gl_tab[idx];
             for (unsigned i = 0; i < 6; i++) {
                 uint16_t px = (idx & (0x20u >> i)) ? fg : bg;
-                if (t2) g[i] = px;
-                else    g[2 * i] = g[2 * i + 1] = px;
+                g[2 * i] = g[2 * i + 1] = px;
             }
         }
         gl_t2 = t2; gl_fg = fg; gl_bg = bg;
@@ -300,10 +342,22 @@ static void render_text_direct(const line_t *l, uint16_t *out, unsigned out_w,
     if (t2) {
         const uint32_t nmask = ((uint32_t)(v->regs[2] & 3) << 10) | 0x3FF;
         const uint32_t nbase = nb & ~0xFFFu;
-        for (unsigned col = 0; col < 80; col++, d += 3) {
-            uint8_t ch = rd(l, nbase | ((row * 80 + col) & nmask));
-            const uint32_t *g = gl_tab[rd(l, pg | ((uint32_t)ch << 3) | sub) >> 2];
-            d[0] = g[0]; d[1] = g[1]; d[2] = g[2];
+        const uint32_t cbase = color_base(v) & ~0x1ffu;
+        const uint32_t cmask = ((v->regs[3] & 7u) << 6) | 0x3fu;
+        /* Each attribute byte covers eight characters, high bit first.
+         * Eight aligned names never cross a 256-byte VRAM cache block. */
+        for (unsigned col = 0; col < 80; col += 8) {
+            unsigned pos = row * 80 + col;
+            unsigned attr = v->blink_page ? 0 : rd(l, cbase | ((pos >> 3) & cmask));
+            unsigned addr = nbase | (pos & nmask);
+            uint8_t names[8];
+            /* A font read can evict the name block on other VRAM layouts. */
+            memcpy(names, vc_ptr(v, v9958_phys(false, addr)), sizeof names);
+            for (unsigned j = 0; j < 8; j++, d += 3, attr <<= 1) {
+                unsigned pattern = rd(l, pg | ((unsigned)names[j] << 3) | sub) >> 2;
+                const uint32_t *g = gl_tab[pattern] + ((attr & 0x80) ? 3 : 0);
+                d[0] = g[0]; d[1] = g[1]; d[2] = g[2];
+            }
         }
     } else {
         for (unsigned col = 0; col < 40; col++, d += 6) {
@@ -324,6 +378,37 @@ static void render_text_direct(const line_t *l, uint16_t *out, unsigned out_w,
  * Tables in other banks still use the normal tagged lookup. */
 void v9958_prefetch_patterns(const v9958_t *v) {
     v9958_mode_t mode = v9958_mode(v);
+    if ((mode == V9958_MODE_G3 || mode == V9958_MODE_G4) && (v->regs[1] & 0x40)) {
+        if (!(v->regs[8] & 2)) {
+            for (unsigned i = 0; i < 0x800; i += VC_BLOCK)
+                (void)g3_ptr(v, G3_SPG, spg_base(v) + i);
+            for (unsigned i = 0; i < 0x300; i += VC_BLOCK)
+                (void)g3_ptr(v, G3_SAT, (sat_base(v) & ~0x3ffu) + i);
+        }
+        if (mode == V9958_MODE_G4) return;
+        for (unsigned i = 0; i < 0x1800; i += VC_BLOCK) {
+            (void)g3_ptr(v, G3_PAT, (pgen_base(v) & ~0x1fffu) | (i & (pgen_base(v) | 0x7ffu)));
+            (void)g3_ptr(v, G3_COL, (color_base(v) & ~0x1fffu) | (i & color_base(v)));
+        }
+        for (unsigned i = 0; i < 0x400; i += VC_BLOCK)
+            (void)g3_ptr(v, G3_NAME, name_base(v) + i);
+        return;
+    }
+    if (mode == V9958_MODE_T2 && (v->regs[1] & 0x40)) {
+        /* TEXT2 uses up to 32 rows of 80 names, 320 attribute bytes
+         * and 256 eight-byte glyphs. Warm only their mapped blocks. */
+        uint32_t nb = name_base(v) & ~0xfffu, cb = color_base(v) & ~0x1ffu;
+        uint32_t mask = ((v->regs[2] & 3u) << 10) | 0x3ffu;
+        for (unsigned i = 0; i < 2560; i += VC_BLOCK)
+            (void)vc_ptr(v, v9958_phys(false, nb | (i & mask)));
+        if (!v->blink_page) {
+            (void)vc_ptr(v, v9958_phys(false, cb));
+            if (v->regs[3] & 4) (void)vc_ptr(v, v9958_phys(false, cb + VC_BLOCK));
+        }
+        for (unsigned i = 0; i < 2048; i += VC_BLOCK)
+            (void)vc_ptr(v, v9958_phys(false, pgen_base(v) | i));
+        return;
+    }
     if (!(v->regs[1] & 0x40) || (mode != V9958_MODE_G1 && mode != V9958_MODE_G2 &&
                                 mode != V9958_MODE_MC)) return;
     uint32_t base = name_base(v) & ~0x3FFFu;
@@ -338,7 +423,8 @@ static void render_pattern(const line_t *l, unsigned n) {
     unsigned x = l->x0;
     for (unsigned i = 0; i < n; ) {
         unsigned col = (x >> 3) & 31;
-        uint8_t ch = rd(l, nb | ((py >> 3) << 5) | col);
+        uint32_t na = nb | ((py >> 3) << 5) | col;
+        uint8_t ch = l->mode == V9958_MODE_G3 ? *g3_ptr(v, G3_NAME, na) : rd(l, na);
         uint8_t pat, color;
         if (l->mode == V9958_MODE_MC) {
             color = rd(l, pg | ((uint32_t)ch << 3) | ((py >> 2) & 7));
@@ -348,12 +434,13 @@ static void render_pattern(const line_t *l, unsigned n) {
             color = rd(l, cb | (ch >> 3));
         } else {
             uint32_t third = (py >> 6) & 3;
-            pat = rd(l, (pg & ~0x1FFFu) | ((third & (pg >> 11)) << 11) |
-                        ((uint32_t)ch << 3) | (py & 7));
+            uint32_t pa = (pg & ~0x1FFFu) | ((third & (pg >> 11)) << 11) |
+                        ((uint32_t)ch << 3) | (py & 7);
+            pat = l->mode == V9958_MODE_G3 ? *g3_ptr(v, G3_PAT, pa) : rd(l, pa);
             uint32_t ca = (cb & ~0x1FFFu) | ((third & (cb >> 11)) << 11) |
                           ((uint32_t)(ch >> 3) & (cb >> 6) & 31) << 6 |
                           (uint32_t)(ch & 7) << 3 | (py & 7);
-            color = rd(l, ca);
+            color = l->mode == V9958_MODE_G3 ? *g3_ptr(v, G3_COL, ca) : rd(l, ca);
         }
         /* R#26 scrolls by whole tiles. Expand four pixels per word,
          * keeping the partial last tile for fine scrolling (R#27). */
@@ -418,7 +505,7 @@ static void render_bitmap(const line_t *l, unsigned n) {
         switch (l->mode) {
         case V9958_MODE_G4: {
             /* the row's 128 bytes are contiguous (G4 is never interleaved) */
-            const uint8_t *src = vc_ptr(l->v, v9958_phys(false, row));
+            const uint8_t *src = g4_row(l->v, row);
             uint8_t *d = bg_idx + i;
             unsigned k = 0;
             if (xx & 1) { d[k++] = src[xx >> 1] & 15; }
@@ -629,7 +716,8 @@ static bool render_sprites(const line_t *l, bool *any, const spr_out_t *so) {
     uint32_t sub_t = 0;
 #endif
     bool sp3 = v9958_sp3(v);
-    bool mode2 = l->mode == V9958_MODE_G3 || l->mode == V9958_MODE_G4 ||
+    bool cached_sprites = l->mode == V9958_MODE_G3 || l->mode == V9958_MODE_G4;
+    bool mode2 = cached_sprites ||
                  l->mode == V9958_MODE_G5 || l->mode == V9958_MODE_G6 ||
                  l->mode == V9958_MODE_G7;
     bool shuffle = v->regs[25] & 0x80;
@@ -654,7 +742,7 @@ static bool render_sprites(const line_t *l, bool *any, const spr_out_t *so) {
     const uint8_t *even = NULL, *odd = NULL;
     if (!sp3) {
         uint32_t base = sat & (mode2 ? ~0x1ffu : ~0x7fu);
-        even = vc_ptr(v, v9958_phys(l->il, base));
+        even = cached_sprites ? g3_ptr(v, G3_SAT, base) : vc_ptr(v, v9958_phys(l->il, base));
         if (l->il) odd = vc_ptr(v, v9958_phys(true, base + 1));
     }
     for (unsigned k = 0; k < planes; k++) {
@@ -862,7 +950,7 @@ static bool render_sprites(const line_t *l, bool *any, const spr_out_t *so) {
         if (mode2) {
             uint32_t ca = (sat & ~0x3FFu) | (((sat >> 7) & 3 & (p->plane >> 3)) << 7) |
                           ((p->plane & 7) << 4) | p->row;
-            color = rd(l, ca);
+            color = cached_sprites ? *g3_ptr(v, G3_SAT, ca) : rd(l, ca);
         } else {
             color = a[3];
         }
@@ -873,9 +961,13 @@ static bool render_sprites(const line_t *l, bool *any, const spr_out_t *so) {
         uint16_t bits;
         if (si) {
             uint32_t pa = spg | ((uint32_t)(pat & 0xFC) << 3) | (p->row & 15);
-            bits = (uint16_t)(rd(l, pa) << 8 | rd(l, pa + 16));
+            if (cached_sprites) {
+                const uint8_t *pair = g3_ptr(v, G3_SPG, pa);
+                bits = (uint16_t)(pair[0] << 8 | pair[16]);
+            } else bits = (uint16_t)(rd(l, pa) << 8 | rd(l, pa + 16));
         } else {
-            bits = (uint16_t)(rd(l, spg | ((uint32_t)pat << 3) | (p->row & 7)) << 8);
+            uint32_t pa = spg | ((uint32_t)pat << 3) | (p->row & 7);
+            bits = (uint16_t)((cached_sprites ? *g3_ptr(v, G3_SPG, pa) : rd(l, pa)) << 8);
         }
         int x0 = (int)a[1] - ((color & 0x80) ? 32 : 0);
         unsigned w = (si ? 16u : 8u) << (mag ? 1 : 0);
@@ -973,7 +1065,7 @@ static void render_g4_fast(const line_t *l, unsigned n, uint32_t *o, const uint3
         unsigned xx = x & 0xFF;
         unsigned run = 256 - xx;
         if (run > n - i) run = n - i;
-        const uint8_t *src = vc_ptr(l->v, v9958_phys(false, row));
+        const uint8_t *src = g4_row(l->v, row);
         uint8_t *d = bg_idx + i;
         uint32_t *q = o + i;
         unsigned k = 0;
@@ -1115,8 +1207,7 @@ V9958_HOT void v9958_render_line(v9958_t *v, unsigned line, uint16_t *out, unsig
     l.py = (l.y + v->regs[23]) & 0xFF;
     l.hires = hires;
     bool text = l.mode == V9958_MODE_T1 || l.mode == V9958_MODE_T2;
-    if (text && !((uintptr_t)out & 3u) && !(l.mode == V9958_MODE_T2 && !v->blink_page) &&
-        out_w >= 512 + 2 * 18 && !(out_w & 1u)) {
+    if (text && !((uintptr_t)out & 3u) && out_w >= 512 + 2 * 18 && !(out_w & 3u)) {
         l.py = (l.y + v->regs[23]) & 0xFF;
         render_text_direct(&l, out, out_w, (uint16_t)bl565, (uint16_t)br565);
         return;

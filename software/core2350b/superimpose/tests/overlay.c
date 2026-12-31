@@ -36,7 +36,71 @@ static void replay(void) {
     assert(fg[90] == 0 && fg[130] == 0xffff && fg[200] == V9990_KEY_RGB565);
 }
 
+static void control(uint8_t value) {
+    v9990_write_port(&v, V9990_PORT_REG_SELECT, 0x88);
+    v9990_write_port(&v, V9990_PORT_REG_DATA, value);
+}
+
+static void auto_frame(void) {
+    v9990_set_ys_ignore(&v, !(v.regs[8] & V9990_R8_YSE));
+    v9990_update_blank_hold(&v);
+}
+
+static void room_change(void) {
+    v9990_init(&v, ram);
+    v.regs[6] = 0x95;
+    control(0x42);
+    auto_frame();
+    assert(v9990_border_rgb565(&v) == V9990_KEY_RGB565);
+
+    v9990_write_port(&v, V9990_PORT_VRAM_DATA, 1);
+    auto_frame();
+    assert(v9990_border_rgb565(&v) == V9990_KEY_RGB565);
+
+    /* Prince of Persia toggles DISP with YSE clear. */
+    v.palette_rgb565[0] = 0x1234;
+    control(0xc2);
+    auto_frame();
+    assert(v9990_border_rgb565(&v) == 0x1234);
+    control(0x42);
+    assert(v9990_border_rgb565(&v) == 0); /* same frame */
+    for (int i = 0; i < 3 * V9990_BLANK_FRAMES; ++i) {
+        if (i % 20 == 0) v9990_write_port(&v, V9990_PORT_VRAM_DATA, 2);
+        auto_frame();
+        assert(v9990_border_rgb565(&v) == 0);
+    }
+    /* A short command between frames also renews the idle interval. */
+    v9990_write_port(&v, V9990_PORT_REG_SELECT, 0x80 | V9990_R_CMD_OP);
+    v9990_write_port(&v, V9990_PORT_REG_DATA, V9990_CMD_LMMV << 4);
+    while (v9990_cmd_step(&v, 1024)) {}
+    auto_frame();
+    for (int i = 0; i < V9990_BLANK_FRAMES; ++i) {
+        auto_frame();
+        assert(v9990_border_rgb565(&v) == 0);
+    }
+    auto_frame();
+    assert(v9990_border_rgb565(&v) == V9990_KEY_RGB565);
+    control(0xc2);
+    auto_frame();
+    assert(v9990_border_rgb565(&v) == 0x1234);
+    control(0x62);
+    auto_frame();
+    assert(v9990_border_rgb565(&v) == V9990_KEY_RGB565);
+
+    control(0xc2);
+    auto_frame();
+    control(0x42);
+    v9990_write_port(&v, V9990_PORT_VIDEO9000, 0x18);
+    auto_frame();
+    assert(v9990_border_rgb565(&v) == V9990_KEY_RGB565);
+    v9990_write_port(&v, V9990_PORT_SYSTEM_CTRL, V9990_SYS_SRS);
+    assert(v.video9000_written);
+    v9990_reset(&v);
+    assert(!v.video9000_written && !v.blank_hold);
+}
+
 int main(void) {
+    room_change();
     replay();
     v9990_init(&v, ram);
     v.regs[6] = 0x81;

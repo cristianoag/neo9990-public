@@ -1,8 +1,51 @@
 # Superimpose firmware version log
 
-Firmware for the Waveshare Core2350B (RP2350B): the V9990 over a shadow of the host's own VDP (TMS9918 on an MSX1, V9938/V9958 on an MSX2). Current version: 1.11. Build `firmware/neo9990-superimpose-v1.11.uf2` with `make OUT_DIR=firmware` from `superimpose/` for a local image. Plain `make` copies the same file to the repository firmware directory.
+Firmware for the Waveshare Core2350B (RP2350B): the V9990 over a shadow of the host's own VDP (TMS9918 on an MSX1, V9938/V9958 on an MSX2). Current version: 1.15. Build `build/neo9990-superimpose-v1.15.uf2` with `make OUT_DIR=build` from `superimpose/` for a local image. Plain `make` copies the same file to the repository firmware directory.
 
 This log tracks only this firmware. It is self-contained: its own `common/`, `core/` and `src/` live in this folder, started as copies of the V9990 firmware's files.
+
+## 1.15 - 2026-12-30
+
+### Fixed
+- Yume Penguin Monogatari on MSX2 could show a black patch in the clouds and a displaced status bar. When the game masks line interrupts at the split, raster replay now checks the next /INT edge against the expected vertical blank. It uses the VDP video standard to recover the frame period before resuming measurements.
+- SCREEN 5 scrolling now keeps the two bitmap pages and sprite tables in separate cache slots. Prefetching sprite data during blanking reduced active VRAM fetches from 416 to 200 per frame in the two-page regression test.
+
+### Tests
+- The [Yume Penguin Monogatari checks](../tests/README.md#yume-penguin-monogatari-on-msx2) cover interrupt recovery on a second game start, pixel comparisons for both starting pages and USB video detection of the black patch.
+- On the v1.12-yume2 test build at 75% scanline brightness, the cartridge completed 10,452 output frames with zero skipped or late lines across two gameplay starts.
+
+## 1.14 - 2026-12-30
+
+- In `view auto`, VRAM uploads and command activity renew the blanking interval during opaque GFX9000 redraws. The MSX picture returns after 60 idle frames if DISP stays off.
+- The overlay test covers long uploads, a command completed between frames and uploads before the first picture.
+
+## 1.13 - 2026-12-30
+
+### Fixed
+- In `view auto`, Prince of Persia V9990 (Bokor) could expose the host VDP between rooms. The game switches R#8 between C2h and 42h, clearing DISP while YSE remains off. The composer now shows black for up to 60 output frames after an opaque picture when P#F has never been written since bus reset.
+- Boot, standby, manual views and explicit Video9000 selections keep their previous behaviour. A longer display blank lets the MSX picture return.
+- `tests/overlay.c` replays the display toggle and checks the timeout, YSE, explicit P#F and reset behaviour.
+
+## 1.12 - 2026-12-27
+
+MMP.COM on MSX2 flickered in 80-column TEXT2 mode with alternate character colours active. The previous build skipped 51,042 of 86,880 output lines in a three-second sample at 75% scanline brightness.
+
+### Added
+- [Gradius / Nemesis Wavegame regression tests](../tests/README.md#gradius--nemesis-wavegame-on-msx2) cover opening and gameplay interrupt timing, both scrolling pages, rendered pixels and VRAM fetch counts.
+- [TEXT2 regression tests](../tests/README.md#mmpcom-on-msx2) compare 4,520 lines with the scalar renderer, including both blink phases and switches between 40 and 80 columns.
+- `tests/text2.c` checks that the captured MMP layout needs no extra VRAM block fetches during active display.
+
+### Changed
+- MSX2 raster replay can use repeated S#1 and S#0 status reads when the cartridge lacks a reliable host /INT signal. The hardware signal retains priority.
+- SCREEN 4 now reserves separate cache slots for tile patterns, colours, names and sprite data. During blanking it preloads the tables selected for the first visible line.
+- `Makefile` and `CMakeLists.txt` default to v1.12.
+- `core/v9958_render.c` prefetches TEXT2 names, glyphs and active blink attributes during vertical blanking.
+
+### Fixed
+- Gradius / Nemesis Wavegame on MSX2 showed a moving black band across the opening menu and playfield. Raster replay now separates the vertical interrupt from the game's scanline polling and restores the footer at the correct split.
+- Terrain in Gradius triggered 12,450 skipped lines and 5,741 late lines in a 12-second sample. With the SCREEN 4 cache changes, the v1.12-raster3 test build ran through the opening and gameplay for three minutes with zero skipped or late lines across 10,862 output frames.
+- The direct RGB565 renderer now caches normal and alternate glyph colours together and reads one attribute byte per eight characters. This preserves intentional blinking without switching to the slower per-pixel renderer.
+- On the v1.11-text2 test build, all 346,080 output lines finished on time during a 12-second idle MMP capture at 75% scanline brightness. Neither the title nor the channel panel showed stale rows in 326 eligible USB video frames.
 
 ## 1.11 - 2026-12-27
 

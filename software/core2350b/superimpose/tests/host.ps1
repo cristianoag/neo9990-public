@@ -3,7 +3,11 @@ $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
     New-Item -ItemType Directory -Force build | Out-Null
-    foreach ($test in 'bd16', 'hires', 'patterns', 'line_irq', 'overlay', 'p2') {
+    gcc -O2 -Icommon tests/raster_sync.c -o build/raster_sync.exe
+    if ($LASTEXITCODE) { throw "Compile failed for raster_sync" }
+    & "./build/raster_sync.exe"
+    if ($LASTEXITCODE) { throw "raster_sync failed" }
+    foreach ($test in 'bd16', 'hires', 'patterns', 'g3', 'g4', 'text2', 'line_irq', 'overlay', 'p2') {
         $files = switch ($test) {
             'bd16'     { Get-ChildItem core/v9990*.c }
             'overlay'  { Get-ChildItem core/v9990*.c }

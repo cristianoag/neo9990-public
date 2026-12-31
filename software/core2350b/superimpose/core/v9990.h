@@ -93,6 +93,11 @@ typedef struct v9990 {
     uint8_t  sys_ctrl;      /* P#7 */
     volatile uint8_t video9000; /* P#F: Video9000 control, read by the composer */
 
+    volatile bool video9000_written; /* explicit P#F selection, even 18h */
+    volatile uint32_t redraw_seq; /* bus core counts VRAM uploads and command starts */
+    uint32_t last_redraw_seq;    /* composer snapshot at frame boundary */
+    uint8_t blank_hold;         /* remaining frames of automatic GFX9000 blanking */
+
     volatile uint8_t status;    /* P#5; VR/HR/EO written by video timing */
     volatile uint8_t int_flags; /* P#6 */
 
@@ -192,8 +197,10 @@ bool v9990_display_off(const v9990_t *v);
  * Returns false without touching the line if the general renderer is needed. */
 V9990_HOT bool v9990_overlay_bp4(const v9990_t *v, unsigned line, uint16_t *host,
                                 bool black, bool blend);
-/* What a line outside the picture shows: V9990_KEY_RGB565 with the display off,
- * else the backdrop colour. */
+/* Call once per output frame. Keep short GFX9000 blanks black in auto. */
+#define V9990_BLANK_FRAMES 60
+void v9990_update_blank_hold(v9990_t *v);
+/* Active backdrop, black during the hold, otherwise key when off. */
 uint16_t v9990_border_rgb565(const v9990_t *v);
 /* Superimpose firmware: could the line just rendered hold key (YS) dots? False
  * lets the composer skip the key search. */

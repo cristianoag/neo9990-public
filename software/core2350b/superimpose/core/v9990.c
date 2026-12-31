@@ -145,6 +145,7 @@ static void write_reg(v9990_t *v, uint8_t reg, uint8_t data) {
         v->redo_line = (uint16_t)(v->cur_line + 2u);
         break;
     case V9990_R_CMD_OP:
+        if (data & 0xf0) v->redraw_seq++;
         v9990_cmd_start(v);
         break;
     default:
@@ -177,6 +178,7 @@ V9990_HOT void v9990_write_port(v9990_t *v, uint8_t port, uint8_t data) {
     switch (port & 0x0F) {
     case V9990_PORT_VRAM_DATA:
         v9990_vram_write(v, v->vram_write_ptr, data);
+        v->redraw_seq++;
         if (!(v->regs[V9990_R_VRAM_WRITE_ADDR2] & 0x80))      /* AII */
             v->vram_write_ptr = (v->vram_write_ptr + 1) & V9990_VRAM_MASK;
         break;
@@ -202,11 +204,14 @@ V9990_HOT void v9990_write_port(v9990_t *v, uint8_t port, uint8_t data) {
         v->sys_ctrl = data;
         if (data & V9990_SYS_SRS) {
             uint8_t vc = v->video9000;      /* the Video9000 is not reset by the V9990 */
+            bool written = v->video9000_written;
             v9990_reset(v);
+            v->video9000_written = written;
             v->video9000 = vc;
         }
         break;
     case V9990_PORT_VIDEO9000:
+        v->video9000_written = true;
         v->video9000 = data;
         break;
     default:

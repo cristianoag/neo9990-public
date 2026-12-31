@@ -21,6 +21,7 @@
  * height); the V9990 picture follows its own geometry (centered). Wherever the
  * V9990 shows a dot with YS set, a dot of a V9990 picture that is off (R#8 DISP
  * clear, standby), or its border with a YS backdrop, the shadow shows through.
+ * Auto keeps opaque GFX9000 blanks black while redraws continue.
  *
  * This work is licensed under a Creative Commons
  * Attribution-NonCommercial-ShareAlike 4.0 International License.
@@ -147,7 +148,7 @@ static inline bool opaque_picture(void) {
 }
 
 static inline bool prefetch_shadow(void) {
-    return cur_view != VIEW_V9990 && (!opaque_picture() || v9990_display_off(&v9990));
+    return cur_view != VIEW_V9990 && (!opaque_picture() || (!v9990.blank_hold && v9990_display_off(&v9990)));
 }
 static volatile int off_x, off_y;     /* shadow picture offset, output dots */
 static volatile uint32_t frames_incomplete;   /* frames the composer did not finish */
@@ -201,6 +202,8 @@ static int32_t a_t0_x10, a_tl_x10;              /* time of picture line 0, line 
 static volatile int rast_off_us;                /* console "rast": shifts the replay in time */
 static uint32_t rl_frames, rl_frames_live;      /* frames replayed / drawn from the live registers */
 
+static void apply_log(int32_t t);
+
 static void __not_in_flash_func(latch_under_geometry)(void) {
     a_msx2 = g5test || bus_host_is_msx2();
     if (a_msx2) {
@@ -226,7 +229,6 @@ static void __not_in_flash_func(latch_under_geometry)(void) {
         a_h = (int32_t)v9958_display_height(a_v);
         a_scale = a_h <= DVI_HEIGHT / 2 ? 2 : 1;
         a_top = (DVI_HEIGHT - a_h * a_scale) / 2;
-        if (prefetch_shadow()) v9958_prefetch_patterns(a_v);
         if (a_raster) {
             /* one host line is period / 262.5 (NTSC) or / 312.5 (PAL); the
              * frame interrupt comes as the last picture line ends, so line 0
@@ -236,6 +238,13 @@ static void __not_in_flash_func(latch_under_geometry)(void) {
             int32_t lpf = (int32_t)v9958_lines_per_field(a_v);
             a_t0_x10 = (int32_t)(period * 10u) - lpf * tl_x10 + rast_off_us * 10;
             a_tl_x10 = tl_x10 * lpf / a_h;
+        }
+        if (prefetch_shadow()) {
+            /* A split screen may still have the footer tables selected
+             * at vertical blank. Warm the tables used by line zero. */
+            if (a_raster && (v9958_mode(a_v) == V9958_MODE_G3 || v9958_mode(a_v) == V9958_MODE_G4))
+                apply_log(a_t0_x10 / 10);
+            v9958_prefetch_patterns(a_v);
         }
     } else {
         a_h = T9918_HEIGHT;
@@ -472,6 +481,10 @@ static void __not_in_flash_func(compose)(int32_t y, int32_t top, int32_t scale, 
 
 static const char *const view_names[] = { "ys", "black", "v9990", "msx", "blend", "auto" };
 
+/* Keep console code small enough for the aligned DMA buffers to fit
+ * in SRAM. Retain the normal speed optimizations for scan-out. */
+#pragma GCC push_options
+#pragma GCC optimize ("Os")
 static void print_v9k(void) {
     uint8_t c = v9990.video9000;
     printf("Video9000 P#F %02X: GEN %u TRAN %u YMIX %u YM %u (S1 S0 %u%u, not used); R#8 YSE %u; view %s",
@@ -788,7 +801,7 @@ static int __not_in_flash_func(super_cmd)(const char *line) {
     if (strncmp(line, "v9k", 3) == 0) {
         char *end;
         unsigned long c = strtoul(line + 3, &end, 16);
-        if (end != line + 3) v9990.video9000 = (uint8_t)c;
+        if (end != line + 3) v9990_write_port(&v9990, V9990_PORT_VIDEO9000, (uint8_t)c);
         print_v9k();
         return 1;
     }
@@ -809,6 +822,7 @@ static int __not_in_flash_func(super_cmd)(const char *line) {
 }
 
 /* The MSX2 renderer's VRAM block fetch: one PSRAM burst */
+#pragma GCC pop_options
 static void __not_in_flash_func(m2_fetch)(void *dst, const void *src, uint32_t len) {
     uint32_t t0 = timer_hw->timerawl;
     v9990_prefetch_wait(&v9990);
@@ -884,6 +898,7 @@ static void __not_in_flash_func(render_loop)(void) {
                 bootsel_poll();
                 neo_console_poll(super_cmd);  /* g5test can switch the use of rv */
                 update_cur_view();
+                v9990_update_blank_hold(&v9990);
                 latch_under_geometry();
             }
             continue;

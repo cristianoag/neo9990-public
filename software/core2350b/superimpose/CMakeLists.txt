@@ -9,7 +9,7 @@ pico_sdk_init()
 # Self-contained build: everything this firmware needs sits under superimpose/
 # (copies of the V9990 firmware's common/ and core/ files, changed for this test).
 set(NEO_TARGET neo9990_superimpose)
-set(NEO_FW_VERSION "v1.11" CACHE STRING "Firmware version")
+set(NEO_FW_VERSION "v1.15" CACHE STRING "Firmware version")
 
 add_executable(${NEO_TARGET}
     src/main.c

@@ -36,6 +36,7 @@
 #include "hardware/timer.h"
 #include "board_pins.h"
 #include "bus.h"
+#include "raster_sync.h"
 #include "bus.pio.h"
 #include "dvi_out.h"
 #include "t9918.h"
@@ -359,7 +360,12 @@ static uint16_t rsnap_pal[3][256];
 static volatile uint32_t rframe_id;             /* host frames begun */
 static uint32_t rframe_first[4];                /* rlog_head at the start of frame id & 3 */
 static uint32_t rframe_start_us;
+static bool rframe_contiguous;
 static uint32_t rframe_period_us;               /* 0 until learned */
+static uint32_t int_period_us;                  /* measured on /INT only */
+static raster_sync_t status_sync;
+static uint32_t status_frames;
+static uint32_t blank_delay, blank_relocks;
 static uint8_t  rprev_regs[RLOG_REGS];
 static uint32_t rlog_dropped;
 
@@ -456,6 +462,10 @@ void bus_print_hist(void) {
 
 /* A host frame begins: snapshot the registers and the palette. */
 static inline void __not_in_flash_func(rframe_begin)(uint32_t now) {
+    /* The first snapshot after a gap or a clock change may follow an
+     * incomplete frame. Never replay that interval as a complete one. */
+    uint32_t dt = now - rframe_start_us;
+    rframe_contiguous = dt >= rframe_period_us - 800u && dt <= rframe_period_us + 800u;
     uint32_t id = rframe_id + 1u;
     rframe_first[id & 3u] = rlog_head;
     uint8_t *sr = rsnap_regs[id % 3u];
@@ -465,6 +475,22 @@ static inline void __not_in_flash_func(rframe_begin)(uint32_t now) {
     rframe_start_us = now;
     rframe_id = id;
 }
+
+static inline void __not_in_flash_func(status_frame_sample)(void) {
+    /* The handler can disable IE1 between the split and vertical blank.
+     * A locked hardware clock always wins. */
+    if (!host_seen_msx2 || !(msx2->regs[1] & 0x20)) {
+        if (status_sync.saw_line_read) status_sync = (raster_sync_t){0};
+        return;
+    }
+    uint32_t now = timer_hw->timerawl;
+    uint32_t period = raster_status_read(&status_sync, msx2->regs[15], now,
+                                         (msx2->regs[0] & 0x10) != 0);
+    if (!period || (int_period_us && now - stats.int_last_us <= 3u * int_period_us)) return;
+    rframe_period_us = period;
+    status_frames++;
+    rframe_begin(now);
+}
 /* The last complete host frame for the composer (core0): its registers at the
  * frame start, its log, and the frame period. False when the host gives no
  * frame interrupts (or there has been none for a while). */
@@ -472,7 +498,8 @@ bool __not_in_flash_func(bus_raster_frame)(rlog_t *out, unsigned max, unsigned *
                                            uint8_t regs[28], uint16_t pal[256], uint32_t *period_us) {
     uint32_t id = rframe_id;
     uint32_t period = rframe_period_us;
-    if (id < 2u || !period || timer_hw->timerawl - rframe_start_us > 3u * period) return false;
+    if (id < 2u || !period || !rframe_contiguous ||
+        timer_hw->timerawl - rframe_start_us > 3u * period) return false;
     uint32_t f = id - 1u;
     uint32_t first = rframe_first[f & 3u], end = rframe_first[id & 3u];
     uint32_t count = end - first;
@@ -531,6 +558,7 @@ static inline void __not_in_flash_func(snoop_drain)(uint32_t *tail) {
         unsigned port = nib - VDP_NIBBLE_FIRST;
         if (is_read) {
             stats.snoop_reads[nib]++;
+            if (port == V9958_PORT_CTRL) status_frame_sample();
             if (!host_seen_msx2) t9918_snoop_read(t9918, port & 1u);
             (void)v9958_read_port(msx2, (uint8_t)port);
         } else {
@@ -557,18 +585,30 @@ static inline void __not_in_flash_func(host_int_sample)(uint32_t now) {
         uint32_t dt = now - stats.int_last_us;
         /* a frame, not a line interrupt: about one period after the last
          * frame (any period between 33 and 100Hz until it is learned) */
-        bool frame = rframe_period_us ? (dt + 800u >= rframe_period_us && dt <= rframe_period_us + 800u)
+        bool frame = int_period_us ? (dt + 800u >= int_period_us && dt <= int_period_us + 800u)
                                       : (dt >= 10000u && dt <= 30000u);
-        if (frame) {
+        uint32_t corrected = raster_blank_period(blank_delay, dt, msx2->regs[0],
+                                                  msx2->regs[1], msx2->regs[9]);
+        if (int_period_us && corrected) {
+            /* Discard the partial frame and time the next complete one. */
+            int_period_us = rframe_period_us = corrected;
+            blank_delay = 0;
+            blank_relocks++;
+            stats.int_last_us = now;
+            rframe_begin(now);
+        } else if (frame) {
+            blank_delay = host_seen_msx2 ? raster_blank_delay(msx2->regs[0], msx2->regs[1],
+                msx2->regs[9], msx2->regs[19], msx2->regs[23]) : 0;
             stats.int_frames++;
             stats.int_period_sum += dt;
             if (!stats.int_period_min || dt < stats.int_period_min) stats.int_period_min = dt;
             if (dt > stats.int_period_max) stats.int_period_max = dt;
-            rframe_period_us = rframe_period_us ? (rframe_period_us * 7u + dt) / 8u : dt;
+            int_period_us = int_period_us ? (int_period_us * 7u + dt) / 8u : dt;
+            rframe_period_us = int_period_us;
             stats.int_last_us = now;
             rframe_begin(now);
-        } else if (dt > 3u * (rframe_period_us ? rframe_period_us : 30000u)) {
-            rframe_period_us = 0;                   /* lost: learn it again */
+        } else if (dt > 3u * (int_period_us ? int_period_us : 30000u)) {
+            int_period_us = 0;                      /* lost: learn it again */
             stats.int_last_us = now;
         }
     }
@@ -675,6 +715,9 @@ static void __not_in_flash_func(loop_vdp)(void) {
             host_seen_msx2 = false;
             rframe_id = 0;
             rframe_period_us = 0;
+            int_period_us = stats.int_last_us = 0;
+            status_sync = (raster_sync_t){0};
+            blank_delay = blank_relocks = status_frames = 0;
             rlog_head = 0;
             for (unsigned r = 0; r < RLOG_REGS; r++) rprev_regs[r] = msx2->regs[r];
         }
@@ -708,7 +751,7 @@ void __attribute__((naked)) isr_hardfault(void) {
         "b bus_fault_record\n");
 }
 
-void bus_print_stats(bool reset) {
+void __attribute__((optimize("Os"))) bus_print_stats(bool reset) {
     static uint32_t prev_loops, prev_us;
     uint32_t now = timer_hw->timerawl;
     uint32_t loops = stats.loops;
@@ -793,6 +836,8 @@ void bus_print_stats(bool reset) {
                (unsigned long)(100000000ull * stats.int_frames / stats.int_period_sum % 100u),
                (unsigned long)stats.int_period_min, (unsigned long)stats.int_period_max);
     printf("\n");
+    printf("raster vertical blank relocks %lu\n", (unsigned long)blank_relocks);
+    printf("raster status-read frames %lu\n", (unsigned long)status_frames);
     printf("raster log: host frame %lu, period %lu us, %lu entries logged, %lu frames too big for the composer\n",
            (unsigned long)rframe_id, (unsigned long)rframe_period_us, (unsigned long)rlog_head,
            (unsigned long)rlog_dropped);

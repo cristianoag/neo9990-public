@@ -4,6 +4,7 @@ import unittest
 import numpy as np
 
 from flicker import analyze
+from yume import check_sky
 
 
 class FlickerTest(unittest.TestCase):
@@ -13,6 +14,13 @@ class FlickerTest(unittest.TestCase):
         rng = np.random.default_rng(2350)
         image = rng.integers(8, 248, (480, 640), dtype=np.uint8)
         self.frames = np.repeat(image[None, :, :], 40, axis=0)
+
+    def test_yume_clouds(self):
+        self.frames.fill(0)
+        self.frames[1:, 30:50, 80:575] = 220
+        self.frames[7, 30:48, 490:575] = 0
+        eligible, hits = check_sky(self.frames)
+        self.assertEqual((eligible, hits.tolist()), (39, [7]))
 
     def test_partial_stale_row(self):
         self.frames[10, 358, 65:115] = self.frames[10, 354, 65:115]
