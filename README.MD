@@ -76,16 +76,35 @@ The Core2350B board also runs a V9968 firmware (V9968 + geo3d), but the project 
 - **Register maps.** The V9968 has had two incompatible R#20/R#21 layouts, with no way for software to tell which one a chip has. Software written for the earlier one silently shows a black screen on a chip that follows the current one. The firmware has a build option and a console command to select the map.
 - **Software.** Much of the available software seems to be ported quickly from the internal-VDP builds with only the port numbers changed, and tested mostly on emulators, so it follows what is convenient to test and not what the cartridge specification asks for.
 
-There is also the superimpose version of the V9990 firmware, which allows overlaying the V9990 output on top of the MSX's internal VDP output. This firmware version allows the use of a single HDMI monitor to display both the V9990 and the MSX's internal VDP. This is the firmware to solve the old pain every MSX user had when trying to use both the internal VDP and the V9990 simultaneously. More information about the superimpose firmware can be found on [Core2350B superimpose firmware](docs/core2350b-superimpose-firmware.md).
+There is also the superimpose version of the V9990 firmware, which allows overlaying the V9990 output on top of the MSX's internal VDP output. This firmware version allows the use of a single HDMI monitor to display both the V9990 and the MSX's internal VDP. This is the firmware to solve the old pain every MSX user had when trying to use both the internal VDP and the V9990 simultaneously. More information about the superimpose firmware can be found on [Core2350B superimpose firmware](docs/core2350b-superimpose-firmware.md). See [Compatibility](#compatibility) for known limitations on specific machines.
 
 The details are in [Core2350B V9968 firmware](docs/core2350b-v9968-firmware.md). 
 
 - [Core2350B hardware](docs/core2350b-hardware.md)
 - [Core2350B firmware](docs/core2350b-firmware.md)
+- [Core2350B Universal firmware](docs/core2350b-universal-firmware.md) covers Superimpose, V9968 and SMS video in one image. The source build supports [automatic V9968 selection](docs/core2350b-universal-firmware.md#automatic-v9968-selection).
 - [Core2350B V9968 firmware](docs/core2350b-v9968-firmware.md): secondary target, see the note above
 - [Tested V9990 software](docs/v9990-software-tested.md): the list of games and programs tested on the cartridge, with results per firmware version
 - [KiCad project](hardware/core2350b/neo9990/neo9990.kicad_pro)
 - [GPIO assignment](hardware/core2350b/neo9990/gpio-map.csv)
+
+## Compatibility
+
+Known limitations of the Core2350B cartridge on specific machines. For software results, see [Tested V9990 software](docs/v9990-software-tested.md).
+
+| Machine | V9990 firmware | Superimpose firmware |
+| --- | --- | --- |
+| [Stargate](https://github.com/leomanes/stargate), stock FPGA core | Expected to work with turbo off | Does not work: no MSX picture |
+| MSX with an [MSXgoauldSD](https://github.com/jabadiagm/MSXgoauldSD_tn20k) in the Z80 socket, stock FPGA core | Expected to work with turbo off | Does not work: no MSX picture |
+
+### MSX computers with an MSXgoauldSD
+
+The MSXgoauldSD replaces the Z80 of a real MSX with a Tang Nano 20K that has its own V9958 with HDMI output. Its core hides accesses to the VDP ports (98h-9Fh) from the rest of the MSX, including the cartridge slots, so the superimpose firmware never receives the MSX picture. Its configuration menu has no option to change this.
+
+### Stargate
+
+The MSX Stargate runs the [MSXgoauldSD core](https://github.com/jabadiagm/MSXgoauldSD_tn20k) on a Tang Nano 20K. 
+
 
 ## Documentation
 

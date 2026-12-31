@@ -1,0 +1,4 @@
+ASSERT(__StackBottom >= 0x20081000, "core0 stack overflow")
+ASSERT(__StackOneBottom >= 0x20080000, "core1 stack overflow")
+ASSERT(__end__ + 2048 <= 0x20080000, "heap headroom")
+

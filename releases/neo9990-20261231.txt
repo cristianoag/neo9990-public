@@ -1,0 +1,16 @@
+No firmware changes since the previous release.
+
+## Firmware images
+
+- `firmware/neo9990-superimpose-v1.15.uf2` (v1.15): Core2350B: V9990 over the MSX's own VDP on a single HDMI output.
+- `firmware/neo9990-v9990-v1.03.uf2` (v1.03): Core2350B: V9990 (GFX9000 compatible) emulation.
+- `firmware/neo9990-v9968-io88-v1.02.uf2`, `firmware/neo9990-v9968-io88-oldspec-v1.02.uf2` (v1.02): Core2350B: V9968 at ports 88h-8Fh (the oldspec image uses the earlier register map).
+- `firmware/neo9990-orangepi-v0.1.bin`, `firmware/neo9990-orangepi-cpld-v0.1.pof` (v0.1): Orange Pi prototype: bring-up firmware (.bin) and CPLD image (.pof).
+
+## Package contents
+
+- `firmware/`: ready-to-flash images, latest version of each firmware.
+- `docs/`: documentation for each implementation and the tested software list.
+- `hardware/`: fabrication files and interactive BOMs for each board.
+
+[Tested V9990 software](https://github.com/cristianoag/neo9990-public/blob/neo9990-20261231/docs/v9990-software-tested.md)

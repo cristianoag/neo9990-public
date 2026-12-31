@@ -1,0 +1,17 @@
+/* Filled on demand by each renderer after QMI initialization. */
+SECTIONS {
+    .render_cache 0x11090000 (NOLOAD) : {
+        *(.bss.mix_cache .bss.mix_cache.* .bss.div_start .bss.div_start.*)
+    }
+}
+ASSERT(SIZEOF(.render_cache) == 41472, "check mix and division table placement")
+
+/* Core 1 appends to history. Core 0 snapshots the entries into SRAM
+   during blanking. No history entries are valid before the first write. */
+SECTIONS {
+    .shadow_history 0x1109b000 (NOLOAD) : {
+        *(.bss.rlog .bss.rev .bss.vsnap_buf)
+    }
+}
+ASSERT(SIZEOF(.shadow_history) == 7808, "check shadow history placement")
+ASSERT(ADDR(.shadow_history) + SIZEOF(.shadow_history) <= 0x110a0000, "TMS shadow overlap")
