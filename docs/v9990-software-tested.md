@@ -51,6 +51,7 @@ Software that has been run on the Core2350B board with a real MSX, and how it be
 | KAI Magazine Life on Earth | Game | MSX2 | Konami SCC | OPL4 (YMF278B), MSX-MUSIC |  Tested | v1.08 superimpose | 2026-12-22 | Working OK. | Commercial - https://kai-magazine-software.fwscart.com/ |
 | Losaben Aken - V9990 Demo - ASM Team[6164]| Demo | TurboR | Konami SCC | N/A | Tested | v1.11 superimpose | 2026-12-27 | Working OK. No sound.| https://download.file-hunter.com/Games/MSX2/ROM/Losaben%20Aken%20-%20V9990%20Demo%20-%20ASM%20Team%20()%20[6164].zip|
 | Mad Mix 2 - Enhanced (1990) Topo Soft [Enhancement by DiHalt-Guantxip - Needs V9990 - v1.0] [AI] [12246] | Game | MSX1 | ASCII16 | PSG | Tested | v1.02 | 2026-12-13 | Working OK. | https://github.com/DiHaltStudio/madmix2-v9990 |
+| Moon Patrol by Mauricio Braga | Game | MSX1 | Konami SCC | External SCC | Tested | 1.00 universal | 2027-01-01 | Working OK | https://web.facebook.com/download/1036352149019735/Moon_Patrol_V9990_v_0.9.rom
 | Mortal Kombat (by Bokor) - Beta | Game | MSX1 | Konami SCC | SCC | Tested | v1.01 | 2026-12-10 | Works (beta version). | Not released yet | 
 | Mr Balloon V9990 version - Mapax (2023) | Game | MSX1 | ASCII16 | MSX-MUSIC/FMPAC (YM2413) | Tested | v1.01 | 2026-12-10 | Working OK. | http://msxbanzai.tni.nl/compo/2014/entries.html |
 | MSX in a Row - Mapax (2019) (Fixed) (V9990) | Game | MSX1 | ASCII16 | MSX-MUSIC/FMPAC (YM2413) | Tested | v1.02 | 2026-12-12 | Working OK.  | https://download.file-hunter.com/Games/MSX1/ROM/MSX%20in%20a%20Row%20-%20Mapax%20(2019)%20(Fixed)%20(V9990).zip|
